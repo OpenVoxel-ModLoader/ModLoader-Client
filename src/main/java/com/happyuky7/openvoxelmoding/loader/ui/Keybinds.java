@@ -8,7 +8,7 @@ import java.util.Map;
 /**
  * Rebindable controls with Minecraft defaults. The engine reads keys through
  * {@code GLFW.glfwGetKey}; the transformer redirects those calls in InputHandler to
- * {@link Hooks#glfwGetKey}, which maps the engine's hard-coded key to the bound one.
+ * {@link com.happyuky7.openvoxelmoding.loader.core.Hooks#glfwGetKey}, which maps the engine's hard-coded key to the bound one.
  */
 public final class Keybinds {
     private Keybinds() {}

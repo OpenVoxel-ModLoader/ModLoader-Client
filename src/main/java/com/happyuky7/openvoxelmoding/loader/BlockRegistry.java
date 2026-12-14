@@ -12,7 +12,7 @@ import java.util.*;
  * ({@code modloader:chest}, {@code mymod:ruby_block}). The engine's block enum cannot be
  * extended, so every registered block is stored in the world as a real engine "base" block
  * (collision, mining, lighting) plus a ModLoader entry with its id, which is what makes it
- * render and behave as the modded block. Entries are saved per world by {@link Tiles}.
+ * render and behave as the modded block. Entries are saved per world by {@link com.happyuky7.openvoxelmoding.loader.world.Tiles}.
  */
 public final class BlockRegistry {
     private BlockRegistry() {}
@@ -31,7 +31,7 @@ public final class BlockRegistry {
         /** 24-bit code stored in the block state (bits 32..55), derived from the id: same on every client. */
         final int code;
         private Texture top, side, bottom;
-        /** Textures used by the chunk mesher; created on the render thread by {@link Tiles#prepareTextures}. */
+        /** Textures used by the chunk mesher; created on the render thread by {@link com.happyuky7.openvoxelmoding.loader.world.Tiles#prepareTextures}. */
         public volatile Texture meshTop, meshSide, meshFront, meshBottom;
 
         BlockDef(String id, Kind kind, BlockType base, Items.Item item, float height, ModContext.BlockUseHandler onUse, byte[] topPng, byte[] sidePng, byte[] bottomPng) {

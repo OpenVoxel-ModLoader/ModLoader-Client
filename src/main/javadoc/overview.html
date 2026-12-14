@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<body>
+<p>Client side of the OpenVoxel ModLoader for game 0.0.8: a Java agent that loads client mods into the
+unmodified game. Since 1.2.0 items, the inventory, crafting and containers belong to the server (the
+integrated server in singleplayer), so gameplay content (items, recipes, commands for everyone) goes in a
+<b>server plugin</b>; client mods add what only the player's game does: HUD, rendering, client commands,
+sounds, settings and native block types.</p>
+
+<h2>Writing a client mod</h2>
+<p>A client mod is a jar in {@code instance/mods/} with {@code openvoxel.mod.properties} at its root naming a
+class that implements {@link com.happyuky7.openvoxelmoding.loader.ClientMod}. Everything it may use is in the
+<b>Mod API</b> package; the <b>Internals</b> packages are documented for reference and may change.</p>
+
+<pre>{@code
+# openvoxel.mod.properties
+id=mymod
+name=My Mod
+version=1.0.0
+main=com.example.mymod.MyMod
+}</pre>
+
+<pre>{@code
+public final class MyMod implements ClientMod {
+    @Override public void onLoad(ModContext ctx) {
+        ctx.nativeBlock("mymod:ruby_block").texture("textures/ruby_block.png").hardness(3).register();
+        ctx.registerCommand("where", "- shows your position", args ->
+                ctx.chat("You are at " + ctx.getPlayerPosition()));
+    }
+    @Override public void onFrame(ModContext ctx) { /* every frame, on the render thread */ }
+}
+}</pre>
+
+<h2>Where to start</h2>
+<ul>
+  <li>{@link com.happyuky7.openvoxelmoding.loader.ClientMod}: life cycle (load, game ready, frame, shutdown).</li>
+  <li>{@link com.happyuky7.openvoxelmoding.loader.ModContext}: player, chat, sounds, commands, configs,
+      translations and blocks.</li>
+  <li>{@link com.happyuky7.openvoxelmoding.loader.NativeBlocks}: real engine block types, also needed on the
+      server (put the same jar in the server's {@code mods/}).</li>
+  <li>{@link com.happyuky7.openvoxelmoding.loader.ModConfig} and
+      {@link com.happyuky7.openvoxelmoding.loader.Lang}: settings files and translations.</li>
+</ul>
+<p>Templates and examples: ModLoader-ModsExamples.</p>
+</body>
+</html>

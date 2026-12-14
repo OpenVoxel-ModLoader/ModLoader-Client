@@ -85,7 +85,7 @@ public final class ServerStatus {
         return address;
     }
 
-    /** After the row renders: draws up to two MOTD lines with &-colors where the address was. */
+    /** After the row renders: draws up to two MOTD lines with &amp;-colors where the address was. */
     public static void drawMotd(Label address, String motd) {
         if (address == null || motd == null || motd.isEmpty()) return;
         float scale = 1f;

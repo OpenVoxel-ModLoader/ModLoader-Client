@@ -6,7 +6,7 @@ import com.happyuky7.openvoxelmoding.loader.core.Settings;
 import com.happyuky7.openvoxelmoding.loader.crafting.Recipes;
 import com.happyuky7.openvoxelmoding.loader.gameplay.GameMode;
 import com.happyuky7.openvoxelmoding.loader.item.Items;
-import com.happyuky7.openvoxelmoding.loader.item.Mining;
+import com.happyuky7.openvoxelmoding.loader.net.Net;
 import com.happyuky7.openvoxelmoding.loader.ui.BuiltinUI;
 import com.happyuky7.openvoxelmoding.loader.world.Tiles;
 
@@ -177,20 +177,20 @@ public final class ModContext {
     public boolean isFlying() { return GameMode.flying; }
 
     /**
-     * Puts items in the player's inventory: stacks with existing ones (max 64), then the first free
-     * hotbar slot, then storage.
+     * Asks the server to put items in the player's inventory (its {@code /give}). The inventory belongs
+     * to the server since 1.2.0, so this goes through the same checks as typing the command: in
+     * singleplayer cheats must be allowed for the world, on a server the player needs
+     * {@code openvoxel.command.give}. Items the inventory cannot hold drop at the player's feet.
      *
-     * @param id item id, engine block name or mod block id
+     * @param id native material name: an item ({@code apple}, {@code iron_sword}) or {@code block:<name>}
      * @param count how many (at least 1)
-     * @return false when the inventory is full, the id is unknown, or on a server
+     * @return true when the request was sent; false when not in a world, the server has no ModLoader,
+     *     the id is invalid, or this is the server side
      */
     public boolean giveItem(String id, int count) {
-        if (Agent.serverMode) return false;
-        Items.Stack stack = stack(id, count);
-        if (stack == null) return false;
-        boolean ok = Mining.give(stack);
-        if (ok) Mining.pickup(stack);
-        return ok;
+        if (Agent.serverMode || id == null || id.isEmpty() || id.indexOf(' ') >= 0 || !isInWorld() || !Net.managed) return false;
+        Net.sendRaw(engine(), "/give " + id + " " + Math.max(1, count));
+        return true;
     }
 
     /**
@@ -225,7 +225,11 @@ public final class ModContext {
      * @param pattern rows of the shape, one character per cell (space = empty)
      * @param keys pairs of character and ingredient id: {@code "M", "iron_ingot", "S", "stick"}
      * @return false if an id is unknown or keys are not pairs (true when deferred during onLoad)
+     * @deprecated Since 1.2.0 crafting runs on the server (singleplayer included): the crafting screens show
+     *     the server's recipes, so a recipe added here is not offered. Add recipes in a server plugin with
+     *     {@code com.happyuky7.openvoxelmoding.server.api.CraftingRecipes.shaped(...)}.
      */
+    @Deprecated
     public boolean registerRecipe(String resultId, int resultCount, String[] pattern, String... keys) {
         if (Agent.serverMode) return false;
         if (deferIfLoading(() -> registerRecipe(resultId, resultCount, pattern, keys))) return true;
