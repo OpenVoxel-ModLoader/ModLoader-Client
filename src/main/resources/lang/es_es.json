@@ -147,6 +147,8 @@
   "tip.tile": "Colócalo y usa clic derecho",
   "container.crafting": "Crafteo",
   "container.chest": "Cofre",
+  "container.inventory": "Inventario",
+  "craft.open": "Crafteo (C)",
   "craft.title": "Crafteo (2x2)",
   "craft.hint": "Clic: craftear 1 · Clic derecho: 8 · Shift: todo",
   "craft.empty": "El servidor aún no ha enviado recetas.",

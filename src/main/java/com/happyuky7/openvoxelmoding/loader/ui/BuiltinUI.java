@@ -102,6 +102,15 @@ public final class BuiltinUI {
         });
     }
 
+    private static java.util.function.Supplier<GUI> inventorySupplier;
+
+    /** Set every frame: the client sets its own screen again when it joins a world. */
+    private static void installInventoryScreen(VoxelEngine engine) {
+        if (engine.getCamera() == null || engine.getCamera().getInputHandler() == null) return;
+        if (inventorySupplier == null) inventorySupplier = () -> new com.happyuky7.openvoxelmoding.loader.item.InventoryScreen(engine);
+        engine.getCamera().getInputHandler().setCustomInventory(inventorySupplier);
+    }
+
     @SuppressWarnings("unchecked")
     static GUI topGui() {
         try {
@@ -127,6 +136,8 @@ public final class BuiltinUI {
         Mobs.tick(engine, dt);
         HandRenderer.tick(engine);
         GUI top = topGui();
+        // The game's inventory screen (key I) turns the window grey in 0.0.8-Debug: key I opens ours instead.
+        installInventoryScreen(engine);
         NativeInventory.mirror();
         com.happyuky7.openvoxelmoding.loader.crafting.ServerCrafting.tick(engine);
         Object renderer = engine.getRenderer();

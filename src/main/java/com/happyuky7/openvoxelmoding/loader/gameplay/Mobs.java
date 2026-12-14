@@ -208,6 +208,11 @@ public final class Mobs {
     private static void onDeath(VoxelEngine e, Mob m) {
         BuiltinUI.sound().play("pop");
         int bx = (int) Math.floor(m.x), by = (int) Math.floor(m.y), bz = (int) Math.floor(m.z);
+        // Native inventory: the server drops the loot as a real item.
+        if (com.happyuky7.openvoxelmoding.loader.net.Net.managed) {
+            com.happyuky7.openvoxelmoding.loader.item.NativeInventory.command(String.format(java.util.Locale.ROOT, "/mlmobloot %s %.2f %.2f %.2f", m.kind.name().toLowerCase(java.util.Locale.ROOT), m.x, m.y, m.z));
+            return;
+        }
         if (m.kind == Kind.PIG) Drops.spawn(Items.Stack.of(Items.byId("porkchop"), 1 + RANDOM.nextInt(2)), bx, by, bz);
         else if (RANDOM.nextFloat() < 0.8f) Drops.spawn(Items.Stack.of(Items.byId("rotten_flesh"), 1 + RANDOM.nextInt(2)), bx, by, bz);
     }

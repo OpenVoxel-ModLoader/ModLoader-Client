@@ -147,6 +147,8 @@
   "tip.tile": "Place it, right-click to use",
   "container.crafting": "Crafting",
   "container.chest": "Chest",
+  "container.inventory": "Inventory",
+  "craft.open": "Crafting (C)",
   "craft.title": "Crafting (2x2)",
   "craft.hint": "Click: craft 1 · Right click: 8 · Shift: all",
   "craft.empty": "No recipes from the server yet.",
