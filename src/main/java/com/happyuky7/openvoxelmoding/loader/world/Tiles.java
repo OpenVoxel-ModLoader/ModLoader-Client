@@ -11,6 +11,8 @@ import com.happyuky7.openvoxelmoding.loader.item.Containers;
 import com.happyuky7.openvoxelmoding.loader.item.Drops;
 import com.happyuky7.openvoxelmoding.loader.item.Items;
 import com.happyuky7.openvoxelmoding.loader.ui.BuiltinUI;
+import com.happyuky7.openvoxelmoding.loader.item.NativeInventory;
+import com.happyuky7.openvoxelmoding.loader.net.Net;
 import com.happyuky7.openvoxelmoding.loader.ui.HandRenderer;
 
 import net.openvoxel.engine.VoxelEngine;
@@ -114,6 +116,7 @@ public final class Tiles {
         if (!e.isWorldActive() || e.getCamera() == null) return false;
         InputHandler.Hit hit = hit(e);
         Tile tile = hit != null ? at(hit.x, hit.y, hit.z) : at(click.worldX, click.worldY, click.worldZ);
+        if (tile != null && !GameMode.sneaking(e) && serverTile(tile)) return true;
         if (tile != null && !GameMode.sneaking(e)) {
             switch (tile.def.kind) {
                 case CRAFTING_TABLE: UIManager.get().openGUI(new Containers.CraftingScreen(e, 3)); return true;
@@ -129,11 +132,29 @@ public final class Tiles {
         Items.Stack held = BuiltinUI.held();
         BlockRegistry.BlockDef def = held != null && held.item != null ? BlockRegistry.ofItem(held.item) : null;
         if (def == null) return false;
+        // Native inventory: the game only places its own block items, so the server places ours.
+        if (Net.managed) {
+            if (hit == null) return true;
+            NativeInventory.command("/mlplace " + (hit.x + hit.nx) + " " + (hit.y + hit.ny) + " " + (hit.z + hit.nz) + " " + placementFacing(e));
+            BuiltinUI.sound().play("place");
+            return true;
+        }
         // Let the engine place the base block; applyEdit tells us where it landed.
         pendingPlace = def;
         pendingHeld = held;
         e.getCamera().setBlockInHand(new AbstractBlock(def.base));
         return false;
+    }
+
+    /** Chest, crafting table and bed are server side: ask the ModLoader server (it opens the window / sets the spawn). */
+    private static boolean serverTile(Tile tile) {
+        if (!Net.managed) return false;
+        switch (tile.def.kind) {
+            case CRAFTING_TABLE: case CHEST: case BED:
+                NativeInventory.command("/mlinteract " + tile.x + " " + tile.y + " " + tile.z);
+                return true;
+            default: return false;
+        }
     }
 
     /** After the engine processed the click: put the hand back to "item" (no block). */

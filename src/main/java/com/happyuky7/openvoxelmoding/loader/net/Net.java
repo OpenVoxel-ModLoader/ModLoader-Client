@@ -60,6 +60,7 @@ public final class Net {
 
     public static void onWorldExit() {
         managed = false; helloSent = false; helloNs = 0; TAB.clear(); TAB_NAMES.clear(); SERVER_COMMANDS.clear();
+        com.happyuky7.openvoxelmoding.loader.crafting.ServerCrafting.clear();
         synchronized (COMPLETIONS) { COMPLETIONS.clear(); }
         REQUESTED.clear();
         ServerHud.reset();
@@ -82,9 +83,19 @@ public final class Net {
         // Mod development: -Dml.autorun="/give apple 5;/gamemode creative" runs once after the first join.
         if (helloSent && !autorunDone && since >= 3_000_000_000L) {
             autorunDone = true;
+            long delay = 0;
             for (String c : System.getProperty("ml.autorun", "").split(";")) if (!c.trim().isEmpty()) {
-                System.out.println("[ModLoader] autorun: " + c.trim());
-                sendRaw(e, c.trim());
+                String line = c.trim();
+                System.out.println("[ModLoader] autorun: " + line);
+                if (!com.happyuky7.openvoxelmoding.loader.command.ClientCommands.isClientCommand(line)) { sendRaw(e, line); continue; }
+                // client commands run a bit later, after the server answered the ones before
+                long at = delay += 1500;
+                Thread t = new Thread(() -> {
+                    try { Thread.sleep(at); } catch (InterruptedException ignored) { }
+                    net.openvoxel.client.ClientMain.runOnMainThread(() -> com.happyuky7.openvoxelmoding.loader.command.ClientCommands.handle(line));
+                }, "ml-autorun");
+                t.setDaemon(true);
+                t.start();
             }
         }
     }
@@ -114,6 +125,8 @@ public final class Net {
                     break;
                 }
                 case "actionbar": ServerHud.actionBar(arg); break;
+                case "recipes": com.happyuky7.openvoxelmoding.loader.crafting.ServerCrafting.onRecipes(arg); break;
+                case "openui": com.happyuky7.openvoxelmoding.loader.crafting.ServerCrafting.onOpenUi(arg.trim()); break;
                 case "sidebar": {
                     int tab = arg.indexOf('\t');
                     String head = tab < 0 ? arg : arg.substring(0, tab);

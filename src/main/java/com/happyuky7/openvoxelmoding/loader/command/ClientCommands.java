@@ -89,6 +89,20 @@ public final class ClientCommands {
                 default: ChatHud.addLine("&7Mobs nearby: &e" + Mobs.count() + (Mobs.enabled ? "" : " &c(disabled)"));
             }
         });
+        register("mlinv", "debug: print the native inventory (slot, item, count, id) to the log", args -> {
+            net.openvoxel.engine.entity.PlayerEntity p = com.happyuky7.openvoxelmoding.loader.item.NativeInventory.player();
+            if (p == null || p.inventory() == null) return;
+            net.openvoxel.engine.item.Inventory inv = p.inventory();
+            int n = 0;
+            for (int i = 0; i < inv.size(); i++) {
+                net.openvoxel.engine.item.ItemStack s = inv.get(i);
+                if (s == null || s.material() == null) continue;
+                System.out.println("[ModLoader] inv " + i + ": " + s.material().itemName() + " x" + s.count() + " id=" + s.material().id() + " tex=" + s.material().texturePath());
+                n++;
+            }
+            System.out.println("[ModLoader] inv: " + n + " stack(s), hand slot " + p.hotbarSelection());
+            ChatHud.addLine("&7Inventory written to the log (" + n + " stacks)");
+        });
         register("chelp", "list client commands", args -> help());
     }
 
@@ -97,6 +111,13 @@ public final class ClientCommands {
         for (Command c : COMMANDS.values()) ChatHud.addLine("&a/" + c.name + " &7" + c.description);
         ChatHud.addLine("&7Colors: &0&&0 &1&&1 &2&&2 &3&&3 &4&&4 &5&&5 &6&&6 &7&&7 &8&&8 &9&&9 &a&&a &b&&b &c&&c &d&&d &e&&e &f&&f &#ff8800&&#rrggbb");
         ChatHud.addLine("&7Chat: Tab completes, Up/Down history, wheel or PageUp/PageDown scrolls");
+    }
+
+    /** True if {@code line} is a command this client handles itself (e.g. {@code /mlinv}). */
+    public static boolean isClientCommand(String line) {
+        if (line == null || !line.startsWith("/")) return false;
+        String[] a = line.substring(1).trim().split("\\s+");
+        return a.length > 0 && COMMANDS.containsKey(a[0].toLowerCase());
     }
 
     /** Returns true when the message was fully handled client-side. */

@@ -128,6 +128,7 @@ public final class BuiltinUI {
         HandRenderer.tick(engine);
         GUI top = topGui();
         NativeInventory.mirror();
+        com.happyuky7.openvoxelmoding.loader.crafting.ServerCrafting.tick(engine);
         Object renderer = engine.getRenderer();
         if (renderer != lastRenderer) {
             lastRenderer = renderer;
