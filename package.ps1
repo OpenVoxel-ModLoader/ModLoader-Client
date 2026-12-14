@@ -20,6 +20,9 @@ $core = Get-ChildItem -Path @('..\ModLoader-Server\dist', 'instance\server') -Fi
 if ($core) { Copy-Item $core.FullName (Join-Path $bundle 'instance\server') } else { Write-Warning 'ModLoader server jar not found: singleplayer will run without server mods' }
 $zip = Join-Path $root 'dist\ModLoader-Client-v1.2.0-pre1-vgame-0.0.8.zip'
 if (Test-Path $zip) { Remove-Item $zip }
-Compress-Archive -Path $bundle -DestinationPath $zip
+# Windows PowerShell 5 Compress-Archive writes '\' in entry names: Linux unzip then makes files called
+# "ModLoader-X\logs\" instead of folders. The bundled tar (bsdtar) writes standard zips with '/'.
+& tar.exe -a -c -f $zip -C $stage (Split-Path -Leaf $bundle)
+if ($LASTEXITCODE -ne 0) { throw 'zip failed' }
 Remove-Item -Recurse -Force $stage
 Write-Host "Built $zip"
