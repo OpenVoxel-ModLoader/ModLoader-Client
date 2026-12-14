@@ -79,10 +79,13 @@ public final class Lighting {
         float blocks = e.getCamera().getRenderDistance() * 16f;
         float day = renderer.getDayFactor();
         float r = 0.03f + (0.62f - 0.03f) * day, g = 0.04f + (0.76f - 0.04f) * day, b = 0.08f + (0.95f - 0.08f) * day;
+        // Restore the program that was really bound: the game caches it and skips glUseProgram when its
+        // cache already matches, so leaving 0 here drew the terrain with no shader (invisible terrain).
+        int previous = org.lwjgl.opengl.GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
         GL20.glUseProgram(program);
         if (Settings.fog) { GL20.glUniform1f(uFogStart, blocks * 0.55f); GL20.glUniform1f(uFogEnd, blocks * 0.98f); }
         else { GL20.glUniform1f(uFogStart, 1e6f); GL20.glUniform1f(uFogEnd, 2e6f); }
         GL20.glUniform3f(uFogColor, r, g, b);
-        GL20.glUseProgram(0);
+        GL20.glUseProgram(previous);
     }
 }

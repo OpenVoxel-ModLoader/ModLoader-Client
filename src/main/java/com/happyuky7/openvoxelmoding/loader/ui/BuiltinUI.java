@@ -91,9 +91,25 @@ public final class BuiltinUI {
 
     /**
      * Mod development: {@code -Dml.autostart=<world name>} opens (or creates) that singleplayer world
-     * right after launch, so a mod can be tested without clicking through the menus.
+     * right after launch, so a mod can be tested without clicking through the menus;
+     * {@code -Dml.autojoin=<host>[:port]} joins that server instead.
      */
     private static void autostart() {
+        String server = System.getProperty("ml.autojoin", "").trim();
+        if (!server.isEmpty()) {
+            net.openvoxel.client.ClientMain.runOnMainThread(() -> {
+                try {
+                    int colon = server.lastIndexOf(':');
+                    String host = colon > 0 ? server.substring(0, colon) : server;
+                    int port = colon > 0 ? Integer.parseInt(server.substring(colon + 1)) : 25565;
+                    java.lang.reflect.Method join = net.openvoxel.client.ClientMain.class.getDeclaredMethod("join", String.class, int.class, String.class);
+                    join.setAccessible(true);
+                    System.out.println("[ModLoader] autojoin: " + host + ":" + port);
+                    join.invoke(null, host, port, host + ":" + port);
+                } catch (Throwable error) { System.err.println("[ModLoader] autojoin failed: " + error); }
+            });
+            return;
+        }
         String name = System.getProperty("ml.autostart", "").trim();
         if (name.isEmpty()) return;
         net.openvoxel.client.ClientMain.runOnMainThread(() -> {

@@ -22,6 +22,7 @@ import net.openvoxel.engine.world.block.model.BlockModel;
 import org.joml.Vector3d;
 import org.lwjgl.glfw.GLFW;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL30;
@@ -108,9 +109,23 @@ public final class HandRenderer {
         } catch (Exception ignored) { return 1f; }
     }
 
+    /** Puts a texture binding back through the game's Gfx so its binding cache matches OpenGL again. */
+    static void restoreTexture(int unit, int texture) {
+        try { net.openvoxel.engine.gfx.Gfx.get().bindTexture(texture, unit); }
+        catch (Throwable error) { GL13.glActiveTexture(GL13.GL_TEXTURE0 + unit); GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture); }
+        // Gfx skips the call when its cache already says so; make sure OpenGL really has it bound.
+        GL13.glActiveTexture(GL13.GL_TEXTURE0 + unit);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture);
+    }
+
     private static class GlState {
-        boolean cull, blend, depth, alpha, tex2d; int depthFunc, program, vao, arrayBuffer;
+        boolean cull, blend, depth, alpha, tex2d; int depthFunc, program, vao, arrayBuffer, unit, texture;
         void save() {
+            // The game's OpenGL backend caches the bound program, VAO and textures and skips calls that
+            // match its cache, so everything changed here is put back exactly as it was (textures through
+            // the game's own Gfx, because Texture.bind() inside updates that cache).
+            unit = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE) - GL13.GL_TEXTURE0;
+            texture = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
             // Fixed-function drawing needs no shader bound. In first person the game draws the crosshair
             // last through its UI batch (GLUIRenderer.flush) and leaves that program and its VAO bound,
             // which made mobs, drops and the held item invisible (third person ends with the player
@@ -132,7 +147,7 @@ public final class HandRenderer {
             GL11.glEnable(GL11.GL_TEXTURE_2D);
         }
         void restore() {
-            GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+            restoreTexture(unit, texture);
             GL11.glColor4f(1f, 1f, 1f, 1f);
             GL11.glDepthFunc(depthFunc);
             if (!depth) GL11.glDisable(GL11.GL_DEPTH_TEST);
