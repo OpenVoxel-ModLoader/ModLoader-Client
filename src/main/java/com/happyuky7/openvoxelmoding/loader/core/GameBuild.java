@@ -7,20 +7,26 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Which launcher build is running (every 0.0.8 jar reports "0.0.8-SNAPSHOT" as its version) and its
- * network protocol, read at runtime so it is right for whatever jar the launcher started.
+ * Which game build is running, read at runtime so it is right for whatever jar the launcher started.
+ *
+ * <p>Since 0.0.8-Debug the game has no numeric network protocol any more: client and server compare
+ * the game version ({@code build.properties} game.version, see {@code net.openvoxel.engine.EngineVersion})
+ * and the server kicks a different build with a clear message of its own.
  */
 public final class GameBuild {
     private GameBuild() {}
 
-    /** Protocol of the build ModLoader targets (0.0.8-Debug). */
-    static final int EXPECTED_PROTOCOL = 9;
+    /** The build ModLoader targets. */
+    public static final String TARGET = "0.0.8-Debug";
     private static String id;
-    private static int protocol = -1;
 
-    /** Launcher version id, e.g. {@code 0.0.8-Debug}, taken from {@code versions/<id>/} in the class path. */
+    /** Game version, e.g. {@code 0.0.8-Debug}: the jar's own version, else {@code versions/<id>/} in the class path. */
     public static String id() {
         if (id == null) {
+            try {
+                String v = (String) Class.forName("net.openvoxel.engine.EngineVersion").getMethod("get").invoke(null);
+                if (v != null && !v.isEmpty() && !v.equals("unknown")) return id = v;
+            } catch (Throwable ignored) { }
             String cp = System.getProperty("java.class.path", "") + ";" + System.getProperty("sun.java.command", "");
             Matcher m = Pattern.compile("versions[\\\\/]([^\\\\/;:]+)[\\\\/]").matcher(cp);
             if (m.find()) id = m.group(1);
@@ -32,23 +38,21 @@ public final class GameBuild {
         return id;
     }
 
-    public static int protocol() {
-        if (protocol < 0) {
-            try { protocol = Class.forName("net.openvoxel.engine.net.Protocol").getField("VERSION").getInt(null); }
-            catch (Throwable t) { protocol = 0; }
-        }
-        return protocol;
-    }
+    /** True when the running jar is the build ModLoader was made for. */
+    public static boolean isTarget() { return TARGET.equals(id()); }
 
     /** Human readable explanation for a connection error, or null to keep the game's text. */
     static String[] explain(String title, String message) {
         String m = message == null ? "" : message;
         String low = m.toLowerCase(Locale.ROOT);
         String original = "\n\n(" + m.replaceFirst("^kicked: ", "") + ")";
-        if (low.contains("protocol mismatch") || low.contains("protocol"))
-            return new String[]{Lang.t("kick.protocol.title"), (protocol() == EXPECTED_PROTOCOL
-                    ? Lang.t("kick.protocol.server", id(), protocol())
-                    : Lang.t("kick.protocol", id(), protocol())) + original};
+        // 0.0.8-Debug servers explain a version mismatch themselves ("This server runs ... game version"):
+        // keep their text. Older builds only said "protocol mismatch".
+        if (low.contains("game version") || low.contains("different build")) return null;
+        if (low.contains("protocol"))
+            return new String[]{Lang.t("kick.protocol.title"), (isTarget()
+                    ? Lang.t("kick.protocol.server", id())
+                    : Lang.t("kick.protocol", id(), TARGET)) + original};
         if (low.contains("invalid session") || low.contains("not authenticated") || low.contains("session"))
             return new String[]{title, Lang.t("kick.session") + original};
         if (low.contains("server full") || low.contains("server is full"))

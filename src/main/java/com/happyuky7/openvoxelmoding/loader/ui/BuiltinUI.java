@@ -15,6 +15,7 @@ import com.happyuky7.openvoxelmoding.loader.gameplay.Survival;
 import com.happyuky7.openvoxelmoding.loader.item.Drops;
 import com.happyuky7.openvoxelmoding.loader.item.Items;
 import com.happyuky7.openvoxelmoding.loader.item.Mining;
+import com.happyuky7.openvoxelmoding.loader.net.NativeHand;
 import com.happyuky7.openvoxelmoding.loader.net.Net;
 import com.happyuky7.openvoxelmoding.loader.world.Tiles;
 
@@ -130,7 +131,7 @@ public final class BuiltinUI {
         Object renderer = engine.getRenderer();
         if (renderer != lastRenderer) {
             lastRenderer = renderer;
-            if (renderer != null) { Skins.onWorldEnter(); Survival.reset(); SOUND.rescan(); Tiles.load(engine); Net.onWorldEnter(engine); if (Settings.musicVolume > 0) Music.start(); }
+            if (renderer != null) { Skins.onWorldEnter(); Survival.reset(); SOUND.rescan(); Tiles.load(engine); NativeHand.reset(); Net.onWorldEnter(engine); if (Settings.musicVolume > 0) Music.start(); }
             else { Drops.clear(); Mobs.clear(); Music.stop(); Tiles.unload(); Net.onWorldExit(); }
         }
         if (!engine.isWorldActive() || engine.getCamera() == null) return;
@@ -208,6 +209,7 @@ public final class BuiltinUI {
         Items.Stack s = HOTBAR[slot];
         BlockType type = s != null && s.isBlock() ? s.block : BlockType.AIR;
         engine.getCamera().setBlockInHand(new AbstractBlock(type));
+        NativeHand.sync(type, false);
     }
 
     private static void drawHotbar(int w, int h) {

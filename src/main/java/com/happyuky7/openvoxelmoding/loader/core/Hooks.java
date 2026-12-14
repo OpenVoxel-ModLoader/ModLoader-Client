@@ -337,6 +337,7 @@ public final class Hooks {
                 else if (before != BlockType.AIR) { Items.Stack tile = Tiles.onBlockBroken(x, y, z, beforeState); if (tile != null) Drops.spawn(tile, x, y, z); }
                 if (before != BlockType.AIR) Torches.onBlockRemoved(e, x, y, z);
             } else if (block.getType() != before) {
+                com.happyuky7.openvoxelmoding.loader.net.NativeHand.sync(block.getType(), true);
                 if (Tiles.pendingPlace != null && block.getType() == Tiles.pendingPlace.base) Tiles.register(e, x, y, z);
                 else if (survival) { Items.Stack held = BuiltinUI.held(); if (held != null && held.block == block.getType()) Mining.onPlaced(); }
             }
