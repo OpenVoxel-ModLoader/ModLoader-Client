@@ -11,10 +11,13 @@ $bundle = Join-Path $stage 'ModLoader-Client'
 New-Item -ItemType Directory -Force (Join-Path $bundle 'dist') | Out-Null
 Copy-Item $jar (Join-Path $bundle 'dist')
 foreach ($f in 'launch.bat','launch.ps1','launch.sh','README.md','LICENSE') { Copy-Item $f $bundle }
-foreach ($d in 'mods','config','lang','resourcepacks','sounds','music','logs') { New-Item -ItemType Directory -Force (Join-Path $bundle "instance\$d") | Out-Null }
+foreach ($d in 'mods','config','lang','resourcepacks','sounds','music','logs','plugins','server') { New-Item -ItemType Directory -Force (Join-Path $bundle "instance\$d") | Out-Null }
 Copy-Item 'instance\README.md' (Join-Path $bundle 'instance')
 Copy-Item 'instance\sounds\README.md' (Join-Path $bundle 'instance\sounds')
 Copy-Item 'instance\music\README.md' (Join-Path $bundle 'instance\music')
+# Singleplayer runs the ModLoader server core in the integrated server: ship it (from ModLoader-Server next to this repo).
+$core = Get-ChildItem -Path @('..\ModLoader-Server\dist', 'instance\server') -Filter 'ModLoader-v1.2.0-pre1-*-server.jar' -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike '*javadoc*' } | Select-Object -First 1
+if ($core) { Copy-Item $core.FullName (Join-Path $bundle 'instance\server') } else { Write-Warning 'ModLoader server jar not found: singleplayer will run without server mods' }
 $zip = Join-Path $root 'dist\ModLoader-Client-v1.2.0-pre1-vgame-0.0.8.zip'
 if (Test-Path $zip) { Remove-Item $zip }
 Compress-Archive -Path $bundle -DestinationPath $zip
