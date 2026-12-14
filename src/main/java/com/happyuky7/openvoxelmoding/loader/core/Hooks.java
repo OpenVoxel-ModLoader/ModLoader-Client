@@ -252,6 +252,9 @@ public final class Hooks {
     }
 
     /** Chunk mesher texture lookup: ModLoader blocks (code in the state) get their own textures. */
+    private static final boolean DEBUG_TEX = Boolean.getBoolean("ml.debugtex");
+    private static final java.util.Set<Object> SEEN_TEX = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
+
     public static net.openvoxel.engine.rendering.Texture blockTexture(Object type, int face, long state) {
         if ((state >>> BlockRegistry.CODE_SHIFT) != 0) {
             BlockRegistry.BlockDef def = BlockRegistry.ofState(state);
@@ -260,8 +263,15 @@ public final class Hooks {
                 if (t != null) return t;
             }
         }
-        try { return (net.openvoxel.engine.rendering.Texture) orig("net.openvoxel.engine.world.block.BlockType", "getTextureForFace", false, net.openvoxel.engine.rendering.Texture.class, int.class, long.class).invoke(type, face, state); }
-        catch (Throwable t) { throw rethrow(t); }
+        net.openvoxel.engine.rendering.Texture t;
+        try { t = (net.openvoxel.engine.rendering.Texture) orig("net.openvoxel.engine.world.block.BlockType", "getTextureForFace", false, net.openvoxel.engine.rendering.Texture.class, int.class, long.class).invoke(type, face, state); }
+        catch (Throwable e) { throw rethrow(e); }
+        if (DEBUG_TEX && t != null && !t.hasArrayLayer() && SEEN_TEX.add(t)) {
+            String path = "?";
+            try { java.lang.reflect.Field f = net.openvoxel.engine.rendering.Texture.class.getDeclaredField("filepath"); f.setAccessible(true); path = String.valueOf(f.get(t)); } catch (Throwable ignored) { }
+            System.err.println("[ModLoader][debug] no array layer: " + type + " face " + face + " state " + Long.toHexString(state) + " tex " + path);
+        }
+        return t;
     }
 
     public static long placementState(Object type, net.openvoxel.engine.world.block.BlockPlacement.PlacementContext ctx, long base) {

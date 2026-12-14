@@ -3,7 +3,7 @@ package com.happyuky7.openvoxelmoding.loader.net;
 import com.happyuky7.openvoxelmoding.loader.core.Agent;
 
 import net.openvoxel.server.GameServer;
-import net.openvoxel.server.plugin.PluginManager;
+import net.openvoxel.server.api.PluginManager;
 
 import java.io.File;
 import java.nio.file.Files;
@@ -65,7 +65,7 @@ public final class IntegratedPlugins {
             Path dir = dir();
             Files.createDirectories(dir);
             try { installCore(dir); } catch (Throwable error) { System.err.println("[ModLoader] server core: " + error); }
-            PluginManager plugins = new PluginManager();
+            net.openvoxel.server.PluginManagerImpl plugins = new net.openvoxel.server.PluginManagerImpl();
             server.enablePlugins(plugins);
             plugins.loadAll(dir.toFile(), server.pluginApi());
             int n = plugins.getPlugins().size();

@@ -176,7 +176,7 @@ public final class Mc {
             float v = Math.max(0f, Math.min(1f, (mx - x - 2 - 8) / (width - 4 - 16)));
             if (v != value) { value = v; onChange.accept(v); }
         }
-        @Override public void onClick(float mx, float my, int button) { if (button == 0) { dragging = true; set(mx); } }
+        @Override public boolean onClick(float mx, float my, int button) { if (button == 0) { dragging = true; set(mx); return true; } return false; }
     }
 
     /** Text field that shows asterisks. Used by the account screen for the password. */

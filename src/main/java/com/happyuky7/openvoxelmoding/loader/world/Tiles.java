@@ -410,7 +410,21 @@ public final class Tiles {
             }
             made |= d.meshTop != null;
         }
+        if (made) addToBlockArray();
         return made;
+    }
+
+    /**
+     * The chunk mesher of the current 0.0.8-Debug build only draws faces whose texture has a layer in
+     * the game's block texture array (it used to bind any texture). Each ModLoader mesh texture gets
+     * one layer, uploaded right away; the 2D texture stays usable for item and drop drawing.
+     */
+    private static void addToBlockArray() {
+        boolean added = false;
+        for (BlockRegistry.BlockDef d : BlockRegistry.all())
+            for (Texture t : new Texture[]{d.meshTop, d.meshSide, d.meshFront, d.meshBottom})
+                if (t != null && !t.hasArrayLayer()) { t.initArrayLayers(1); added = true; }
+        if (added) net.openvoxel.engine.rendering.BlockTextureArray.ensureReady();
     }
 
     private static int[] wood() { return new int[]{0xFFA06A3A, 0xFF6B4320, 0xFFC99A5E, 0xFF8A8A8A, 0xFF7A4A24, 0xFF5A3418, 0xFF3DA33D, 0xFFFFFFFF}; }

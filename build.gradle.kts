@@ -3,7 +3,7 @@ plugins {
 }
 
 group = "com.happyuky7.openvoxelmoding"
-val loaderVersion = "1.2.0"
+val loaderVersion = "1.2.1"
 val gameVersion = "0.0.8"
 version = loaderVersion
 
