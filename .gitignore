@@ -16,6 +16,8 @@ instance/lang/*
 instance/resourcepacks/*
 instance/sounds/*
 instance/music/*
+instance/plugins/*
+instance/server/*
 instance/logs/*
 !instance/**/.gitkeep
 !instance/README.md

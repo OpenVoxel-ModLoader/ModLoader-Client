@@ -15,6 +15,7 @@ import com.happyuky7.openvoxelmoding.loader.gameplay.Survival;
 import com.happyuky7.openvoxelmoding.loader.item.Drops;
 import com.happyuky7.openvoxelmoding.loader.item.Items;
 import com.happyuky7.openvoxelmoding.loader.item.Mining;
+import com.happyuky7.openvoxelmoding.loader.item.NativeInventory;
 import com.happyuky7.openvoxelmoding.loader.net.NativeHand;
 import com.happyuky7.openvoxelmoding.loader.net.Net;
 import com.happyuky7.openvoxelmoding.loader.world.Tiles;
@@ -46,11 +47,12 @@ public final class BuiltinUI {
     private static boolean replacingInventory, initialized, dropWas, deathHandled;
     private static Object lastRenderer;
     private static long selectionChangedNs, lastNs;
-    private static GLFWScrollCallback scroll;
+    private static GLFWScrollCallback scroll, gameScroll;
     private static final SoundSystem SOUND = new SoundSystem();
 
     public static SoundSystem sound() { return SOUND; }
-    public static Items.Stack held() { return HOTBAR[selected]; }
+    /** What the player holds: the native main hand, seen as a ModLoader stack. */
+    public static Items.Stack held() { return NativeInventory.held(); }
 
     public static void install(ModContext context, Object rawEngine) throws Exception {
         VoxelEngine engine = (VoxelEngine) rawEngine;
@@ -65,17 +67,7 @@ public final class BuiltinUI {
             for (ClientMod mod : Agent.mods()) try { mod.onFrame(context); } catch (Throwable error) { context.log("mod frame error: " + error); }
         });
         SOUND.install(engine);
-        BlockType[] defaults = {BlockType.STONE, BlockType.DIRT, BlockType.OAK_LOG, BlockType.TORCH};
-        for (int i = 0; i < defaults.length; i++) HOTBAR[i] = Items.Stack.of(defaults[i], 64);
-        HOTBAR[4] = Items.Stack.of(Items.byId("stone_pickaxe"));
-        HOTBAR[5] = Items.Stack.of(Items.byId("stone_shovel"));
-        HOTBAR[6] = Items.Stack.of(Items.byId("stone_axe"));
-        HOTBAR[7] = Items.Stack.of(Items.byId("stone_sword"));
-        HOTBAR[8] = Items.Stack.of(Items.byId("apple"), 8);
-        STORAGE[0] = Items.Stack.of(Items.byId("crafting_table"));
-        STORAGE[1] = Items.Stack.of(Items.byId("chest"));
-        STORAGE[2] = Items.Stack.of(Items.byId("bed"));
-        context.log("UI, hotbar, inventory, F3, hand and game modes enabled (" + GameMode.label() + ").");
+        context.log("UI, F3, hand and game modes enabled (" + GameMode.label() + "); inventory and hotbar are the game's own.");
     }
 
     /** GLFW calls must happen on the main thread, so the first frame finishes the setup. */
@@ -83,15 +75,31 @@ public final class BuiltinUI {
         initialized = true;
         GLFW.glfwSwapInterval(Settings.vsync ? 1 : 0);
         applyRenderDistance();
+        // Chat scrolling is ours; everything else (native hotbar, inventory lists) goes to the game's callback.
         scroll = GLFWScrollCallback.create((window, dx, dy) -> {
-            if (dy == 0) return;
             GUI top = topGui();
-            if (top instanceof ChatScreen) { Chat.scroll = Math.max(0, Chat.scroll + (dy > 0 ? 3 : -3)); return; }
-            if (top instanceof Screens.McInventory) { ((Screens.McInventory) top).onScroll(dy); return; }
-            if (!engine.isWorldActive() || engine.getCamera() == null || UIManager.get().hasActiveGUIs()) return;
-            select(engine, ((selected - (int) Math.signum(dy)) % 9 + 9) % 9);
+            if (dy != 0 && top instanceof ChatScreen) { Chat.scroll = Math.max(0, Chat.scroll + (dy > 0 ? 3 : -3)); return; }
+            if (gameScroll != null) gameScroll.invoke(window, dx, dy);
         });
-        GLFW.glfwSetScrollCallback(UIManager.get().getWindow(), scroll);
+        gameScroll = GLFW.glfwSetScrollCallback(UIManager.get().getWindow(), scroll);
+    }
+
+    /**
+     * Mod development: {@code -Dml.autostart=<world name>} opens (or creates) that singleplayer world
+     * right after launch, so a mod can be tested without clicking through the menus.
+     */
+    private static void autostart() {
+        String name = System.getProperty("ml.autostart", "").trim();
+        if (name.isEmpty()) return;
+        net.openvoxel.client.ClientMain.runOnMainThread(() -> {
+            try {
+                net.openvoxel.client.WorldSaves.Entry world = null;
+                for (net.openvoxel.client.WorldSaves.Entry w : net.openvoxel.client.WorldSaves.list()) if (name.equalsIgnoreCase(w.name)) world = w;
+                if (world == null) world = net.openvoxel.client.WorldSaves.create(name, net.openvoxel.client.WorldSaves.parseSeed(""));
+                System.out.println("[ModLoader] autostart: singleplayer world " + world.name);
+                net.openvoxel.client.ClientMain.startSingleplayer(world);
+            } catch (Throwable error) { System.err.println("[ModLoader] autostart failed: " + error); }
+        });
     }
 
     @SuppressWarnings("unchecked")
@@ -103,7 +111,7 @@ public final class BuiltinUI {
     }
 
     private static void frame(VoxelEngine engine) throws Exception {
-        if (!initialized) init(engine);
+        if (!initialized) { init(engine); autostart(); }
         if (Tiles.prepareTextures() && engine.getRenderer() != null) engine.getRenderer().clearAllMeshes();
         syncAspect(engine);
         long now = System.nanoTime();
@@ -119,15 +127,7 @@ public final class BuiltinUI {
         Mobs.tick(engine, dt);
         HandRenderer.tick(engine);
         GUI top = topGui();
-        if (top instanceof PlayerInventory) {
-            if (!replacingInventory) {
-                replacingInventory = true;
-                UIManager.get().closeTopGUI();
-                UIManager.get().openGUI(new Screens.McInventory(engine));
-            }
-            return;
-        }
-        if (top == null) replacingInventory = false;
+        NativeInventory.mirror();
         Object renderer = engine.getRenderer();
         if (renderer != lastRenderer) {
             lastRenderer = renderer;
@@ -151,36 +151,15 @@ public final class BuiltinUI {
         }
         deathHandled = false;
         Survival.diedLocally = false;
-        // Keep the engine's hand in sync with the hotbar (middle click is handled by PickBlock).
-        AbstractBlock inHand = camera.getBlockInHand();
-        BlockType expected = HOTBAR[selected] != null && HOTBAR[selected].isBlock() ? HOTBAR[selected].block : BlockType.AIR;
-        if (Tiles.pendingPlace == null && (inHand == null || inHand.getType() != expected)) select(engine, selected);
+        // Hotbar keys, scrolling, Q drop and the hand item are the game's own (native inventory).
         if (UIManager.get().hasActiveGUIs()) return;
-        long window = UIManager.get().getWindow();
-        for (int i = 0; i < 9; i++) {
-            boolean down = GLFW.glfwGetKey(window, GLFW.GLFW_KEY_1 + i) == GLFW.GLFW_PRESS;
-            if (down && !held[i]) select(engine, i);
-            held[i] = down;
-        }
-        // Q drops one item, Ctrl+Q the whole stack (Minecraft).
-        boolean drop = Keybinds.down(window, "drop");
-        if (drop && !dropWas && HOTBAR[selected] != null) {
-            Items.Stack s = HOTBAR[selected];
-            boolean all = GLFW.glfwGetKey(window, GLFW.GLFW_KEY_LEFT_CONTROL) == GLFW.GLFW_PRESS || GLFW.glfwGetKey(window, GLFW.GLFW_KEY_RIGHT_CONTROL) == GLFW.GLFW_PRESS;
-            Items.Stack thrown;
-            if (all || s.count <= 1) { thrown = s; HOTBAR[selected] = null; }
-            else { thrown = s.isBlock() ? Items.Stack.of(s.block, 1) : Items.Stack.of(s.item, 1); s.count--; }
-            Drops.throwFromPlayer(engine, thrown);
-            select(engine, selected);
-        }
-        dropWas = drop;
         int[] size = camera.getAspect();
         GLUIRenderer.setup2DRendering(size[0], size[1]);
         try {
             renderShaderOverlay(size[0], size[1]);
-            drawHotbar(size[0], size[1]);
             if (!Settings.isCreative()) Mining.renderHud(size[0], size[1]);
             Tiles.renderHud(size[0], size[1]);
+            ServerHud.render(size[0], size[1]);
             if (Net.listKeyDown() || Boolean.getBoolean("ml.tablist")) Net.renderPlayerList(size[0], size[1]);
         } finally { GLUIRenderer.restore3DRendering(); }
     }
@@ -209,7 +188,6 @@ public final class BuiltinUI {
         Items.Stack s = HOTBAR[slot];
         BlockType type = s != null && s.isBlock() ? s.block : BlockType.AIR;
         engine.getCamera().setBlockInHand(new AbstractBlock(type));
-        NativeHand.sync(type, false);
     }
 
     private static void drawHotbar(int w, int h) {

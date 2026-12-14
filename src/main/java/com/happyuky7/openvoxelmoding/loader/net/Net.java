@@ -2,7 +2,6 @@ package com.happyuky7.openvoxelmoding.loader.net;
 
 import com.happyuky7.openvoxelmoding.loader.Lang;
 
-import com.happyuky7.openvoxelmoding.loader.command.Give;
 import com.happyuky7.openvoxelmoding.loader.core.Agent;
 import com.happyuky7.openvoxelmoding.loader.core.Hooks;
 import com.happyuky7.openvoxelmoding.loader.core.Settings;
@@ -10,6 +9,7 @@ import com.happyuky7.openvoxelmoding.loader.gameplay.GameMode;
 import com.happyuky7.openvoxelmoding.loader.ui.Chat;
 import com.happyuky7.openvoxelmoding.loader.ui.Keybinds;
 import com.happyuky7.openvoxelmoding.loader.ui.Mc;
+import com.happyuky7.openvoxelmoding.loader.ui.ServerHud;
 
 import net.openvoxel.client.ClientMain;
 import net.openvoxel.client.SessionInfo;
@@ -58,14 +58,35 @@ public final class Net {
         helloNs = System.nanoTime();
     }
 
-    public static void onWorldExit() { managed = false; helloSent = false; TAB.clear(); TAB_NAMES.clear(); SERVER_COMMANDS.clear(); }
+    public static void onWorldExit() {
+        managed = false; helloSent = false; helloNs = 0; TAB.clear(); TAB_NAMES.clear(); SERVER_COMMANDS.clear();
+        synchronized (COMPLETIONS) { COMPLETIONS.clear(); }
+        REQUESTED.clear();
+        ServerHud.reset();
+    }
 
-    /** Called every frame: sends the hello once the connection is up. */
+    private static boolean autorunDone;
+
+    /**
+     * Called every frame: sends the hello once the connection is up. Singleplayer too: its integrated
+     * server runs the server mods (see IntegratedPlugins), ModLoader server included.
+     */
     public static void tick(VoxelEngine e) {
-        if (helloSent || !e.isWorldActive() || !multiplayer()) return;
-        if (System.nanoTime() - helloNs < 1_500_000_000L) return;      // let the join finish first
-        helloSent = true;
-        sendRaw(e, "/mlhello " + Agent.VERSION);
+        // helloNs is set when the world is entered (renderer up), so nothing is sent mid-join.
+        if (helloNs == 0 || !e.isWorldActive() || ClientMain.getNet() == null) return;
+        long since = System.nanoTime() - helloNs;
+        if (!helloSent && since >= 1_500_000_000L) {          // let the join finish first
+            helloSent = true;
+            sendRaw(e, "/mlhello " + Agent.VERSION);
+        }
+        // Mod development: -Dml.autorun="/give apple 5;/gamemode creative" runs once after the first join.
+        if (helloSent && !autorunDone && since >= 3_000_000_000L) {
+            autorunDone = true;
+            for (String c : System.getProperty("ml.autorun", "").split(";")) if (!c.trim().isEmpty()) {
+                System.out.println("[ModLoader] autorun: " + c.trim());
+                sendRaw(e, c.trim());
+            }
+        }
     }
 
     /** Sends chat straight to the server, bypassing client-side command handling. */
@@ -86,11 +107,28 @@ public final class Net {
                 case "hello": managed = true; serverVersion = arg.trim(); System.out.println("[ModLoader] server has ModLoader " + serverVersion); break;
                 case "cmds": SERVER_COMMANDS.clear(); for (String c : arg.split(",")) if (!c.trim().isEmpty()) SERVER_COMMANDS.add(c.trim()); break;
                 case "gm": applyGameMode(arg.trim()); break;
-                case "give": {
-                    String[] g = arg.trim().split("\\s+");
-                    int n = 1;
-                    if (g.length > 1) try { n = Integer.parseInt(g[1]); } catch (NumberFormatException ignored) { }
-                    if (g.length > 0 && !g[0].isEmpty()) Give.give(g[0], n, true);
+                // "give" is gone since 1.2.0: items are native and the server puts them in the inventory.
+                case "title": {
+                    String[] t = arg.split("\t", -1);
+                    ServerHud.title(t.length > 0 ? t[0] : "", t.length > 1 ? t[1] : "", ticks(t, 2, 10), ticks(t, 3, 70), ticks(t, 4, 20));
+                    break;
+                }
+                case "actionbar": ServerHud.actionBar(arg); break;
+                case "sidebar": {
+                    int tab = arg.indexOf('\t');
+                    String head = tab < 0 ? arg : arg.substring(0, tab);
+                    List<String> lines = new ArrayList<>();
+                    if (tab >= 0) for (String l : arg.substring(tab + 1).split("\u0002", -1)) if (!l.isEmpty()) lines.add(l);
+                    ServerHud.sidebar(head, lines);
+                    break;
+                }
+                case "comp": {
+                    int tab = arg.indexOf('\t');
+                    String echo = tab < 0 ? arg : arg.substring(0, tab);
+                    List<String> out = new ArrayList<>();
+                    if (tab >= 0) for (String s : arg.substring(tab + 1).split("\u0002", -1)) if (!s.isEmpty()) out.add(s);
+                    synchronized (COMPLETIONS) { COMPLETIONS.put(echo.trim(), out); }
+                    Chat.serverCompletionsArrived();
                     break;
                 }
                 case "tab": {
@@ -106,6 +144,33 @@ public final class Net {
             }
         } catch (Throwable error) { System.err.println("[ModLoader] control message: " + error); }
         return true;
+    }
+
+    private static int ticks(String[] parts, int i, int def) {
+        try { return parts.length > i ? Integer.parseInt(parts[i].trim()) : def; } catch (NumberFormatException e) { return def; }
+    }
+
+    /** Server answers to {@code /mlcomplete}, keyed by the echoed "argIndex tokens...". */
+    private static final java.util.Map<String, List<String>> COMPLETIONS = new java.util.HashMap<>();
+    private static final java.util.Set<String> REQUESTED = new java.util.HashSet<>();
+
+    /**
+     * Suggestions for argument {@code argIndex} of a server command: cached answer, else null after
+     * asking the server once (the popup refreshes when the answer arrives).
+     */
+    public static List<String> serverCompletions(String[] tokens) {
+        if (!managed || tokens.length == 0) return null;
+        int argIndex = tokens.length - 1;
+        String key = (argIndex + " " + String.join(" ", tokens)).trim();
+        synchronized (COMPLETIONS) {
+            List<String> cached = COMPLETIONS.get(key);
+            if (cached != null) return cached;
+        }
+        if (REQUESTED.add(key)) {
+            VoxelEngine e = VoxelEngine.getEngine();
+            if (e != null) sendRaw(e, "/mlcomplete " + key);
+        }
+        return null;
     }
 
     private static String lines(String s) { return s.replace('\u0002', '\n').replace("\\n", "\n"); }

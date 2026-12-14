@@ -40,8 +40,11 @@ public final class Agent {
 
     /** True when the agent runs inside the dedicated server (native blocks only, no client hooks). */
     public static boolean serverMode;
+    /** Kept to put the ModLoader server core on the class path for singleplayer (see IntegratedPlugins). */
+    public static volatile Instrumentation instrumentation;
 
     public static void premain(String arguments, Instrumentation instrumentation) {
+        Agent.instrumentation = instrumentation;
         String command = System.getProperty("sun.java.command", "");
         serverMode = "server".equalsIgnoreCase(arguments) || command.contains("openvoxel-server") || command.contains("net.openvoxel.server");
         if (serverMode) { premainServer(instrumentation); return; }

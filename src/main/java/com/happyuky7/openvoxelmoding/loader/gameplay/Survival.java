@@ -5,6 +5,7 @@ import com.happyuky7.openvoxelmoding.loader.Lang;
 import com.happyuky7.openvoxelmoding.loader.core.Settings;
 import com.happyuky7.openvoxelmoding.loader.item.Drops;
 import com.happyuky7.openvoxelmoding.loader.item.Items;
+import com.happyuky7.openvoxelmoding.loader.item.NativeInventory;
 import com.happyuky7.openvoxelmoding.loader.ui.BuiltinUI;
 import com.happyuky7.openvoxelmoding.loader.ui.DeathScreen;
 import com.happyuky7.openvoxelmoding.loader.ui.Keybinds;
@@ -86,8 +87,7 @@ public final class Survival {
                 lastEatNs = now;
                 eating = 0f;
                 BuiltinUI.sound().play("pop");
-                held.count--;
-                if (held.count <= 0) { BuiltinUI.HOTBAR[BuiltinUI.selected] = null; BuiltinUI.select(e, BuiltinUI.selected); }
+                NativeInventory.use();          // the server consumes the item and heals
             }
         } else eating = 0f;
         rightWas = right;
@@ -122,29 +122,18 @@ public final class Survival {
         if (Settings.isCreative() || e.getCamera() == null) return;
         Vector3d pos = e.getCamera().getPosition();
         int bx = (int) Math.floor(pos.x), by = (int) Math.floor(pos.y), bz = (int) Math.floor(pos.z);
-        Items.Stack[][] areas = {BuiltinUI.HOTBAR, BuiltinUI.STORAGE, ARMOR};
-        for (Items.Stack[] area : areas) for (int i = 0; i < area.length; i++) {
-            if (area[i] == null) continue;
-            Drops.spawnDeath(area[i], bx, by, bz);
-            area[i] = null;
-            droppedOnDeath++;
-        }
-        BuiltinUI.select(e, BuiltinUI.selected);
+        // The inventory is the server's: it decides what happens to it on death. Count it for the death screen.
+        for (Items.Stack s : BuiltinUI.HOTBAR) if (s != null) droppedOnDeath++;
+        for (Items.Stack s : BuiltinUI.STORAGE) if (s != null) droppedOnDeath++;
     }
 
     /** Hearts, hunger and armor above the hotbar (survival only). Expects 2D rendering already set up. */
     public static void renderHud(VoxelEngine e, int w, int h) {
         PlayerEntity p = e.getLocalPlayer();
         if (p == null) return;
-        float size = 14f, gap = 3f, hotbarW = 9 * 40 + 8 * 4, left = (w - hotbarW) / 2f, right = left + hotbarW;
-        float y = h - 48 - 8 - size;
-        for (int i = 0; i < 10; i++) {
-            float x = left + i * (size + gap);
-            drawIcon(HEART, x, y, size, 0.15f, 0.05f, 0.05f, 0.6f, 8);
-            float hp = p.health - i * 2f;
-            if (hp >= 2f) drawIcon(HEART, x, y, size, 0.85f, 0.12f, 0.15f, 1f, 8);
-            else if (hp >= 1f) drawIcon(HEART, x, y, size, 0.85f, 0.12f, 0.15f, 1f, 4);
-        }
+        // The game draws the hearts (centred, top at h-58) and the hotbar; hunger goes right above the hearts.
+        float size = 14f, gap = 3f, rowW = 10 * size + 9 * gap, left = (w - rowW) / 2f, right = left + rowW;
+        float y = h - 58 - size - 4;
         for (int i = 0; i < 10; i++) {
             float x = right - size - i * (size + gap);
             drawIcon(DRUMSTICK, x, y, size, 0.12f, 0.08f, 0.04f, 0.6f, 8);

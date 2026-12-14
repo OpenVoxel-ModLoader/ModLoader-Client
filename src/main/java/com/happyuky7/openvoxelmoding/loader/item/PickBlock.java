@@ -31,6 +31,15 @@ public final class PickBlock {
         if (hit == null) return;
         Items.Stack want = target(e, hit);
         if (want == null) return;
+        // Native inventory: select it if it is already in the hotbar; in creative, ask the server for a stack.
+        Items.Stack[] bar = BuiltinUI.HOTBAR;
+        for (int i = 0; i < bar.length; i++) if (bar[i] != null && bar[i].same(want)) { e.getLocalPlayer().setHotbarSelection(i); return; }
+        if (Settings.isCreative() && want.isBlock()) com.happyuky7.openvoxelmoding.loader.net.NativeHand.sync(want.block, true);
+    }
+
+    /** Pre-0.0.8-Debug behaviour on the ModLoader-only inventory, kept for reference by mods. */
+    @SuppressWarnings("unused")
+    private static void legacyPick(VoxelEngine e, Items.Stack want) {
         Items.Stack[] bar = BuiltinUI.HOTBAR, inv = BuiltinUI.STORAGE;
 
         for (int i = 0; i < 9; i++) if (bar[i] != null && bar[i].same(want)) { BuiltinUI.select(e, i); return; }

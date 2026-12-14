@@ -207,18 +207,17 @@ public final class Hooks {
         catch (Throwable error) { DebugScreen.reportOnce(error); }
     }
 
+    /** The game's HUD (hotbar, hearts, held item name) plus ModLoader's hunger and armor in survival. */
     public static void statusRender(VoxelEngine e) {
         boolean alive = e.isWorldActive() && e.getLocalPlayer() != null && !e.getLocalPlayer().dead;
         if (!alive && e.isWorldActive() && e.getLocalPlayer() != null) return;      // DeathScreen replaces "Press R to respawn"
-        if (alive && Settings.isCreative()) return;
-        if (alive) {
+        try { orig("net.openvoxel.engine.ui.StatusHud", "render", true, void.class, VoxelEngine.class).invoke(e); }
+        catch (Throwable t) { throw rethrow(t); }
+        if (alive && !Settings.isCreative()) {
             int[] aspect = e.getCamera() != null ? e.getCamera().getAspect() : new int[]{1280, 720};
             GLUIRenderer.setup2DRendering(aspect[0], aspect[1]);
             try { Survival.renderHud(e, aspect[0], aspect[1]); } finally { GLUIRenderer.restore3DRendering(); }
-            return;
         }
-        try { orig("net.openvoxel.engine.ui.StatusHud", "render", true, void.class, VoxelEngine.class).invoke(e); }
-        catch (Throwable t) { throw rethrow(t); }
     }
 
     // ---- Engine ------------------------------------------------------------------------
@@ -334,10 +333,9 @@ public final class Hooks {
         try {
             if (block.getType() == BlockType.AIR) {
                 if (survival && before != BlockType.AIR) Mining.onBroken(before, beforeState, x, y, z);
-                else if (before != BlockType.AIR) { Items.Stack tile = Tiles.onBlockBroken(x, y, z, beforeState); if (tile != null) Drops.spawn(tile, x, y, z); }
+                else if (before != BlockType.AIR) Tiles.onBlockBroken(x, y, z, beforeState);   // drops are the server's
                 if (before != BlockType.AIR) Torches.onBlockRemoved(e, x, y, z);
             } else if (block.getType() != before) {
-                com.happyuky7.openvoxelmoding.loader.net.NativeHand.sync(block.getType(), true);
                 if (Tiles.pendingPlace != null && block.getType() == Tiles.pendingPlace.base) Tiles.register(e, x, y, z);
                 else if (survival) { Items.Stack held = BuiltinUI.held(); if (held != null && held.block == block.getType()) Mining.onPlaced(); }
             }
@@ -392,6 +390,13 @@ public final class Hooks {
     public static void startSingleplayer(net.openvoxel.client.WorldSaves.Entry entry) {
         Tiles.worldDir = entry != null ? entry.dir : null;
         try { orig("net.openvoxel.client.ClientMain", "startSingleplayer", true, void.class, net.openvoxel.client.WorldSaves.Entry.class).invoke(entry); }
+        catch (Throwable t) { throw rethrow(t); }
+    }
+
+    /** The integrated server (singleplayer / LAN) is about to listen: give it the server mods first. */
+    public static void serverStart(Object server, int port) {
+        com.happyuky7.openvoxelmoding.loader.net.IntegratedPlugins.enable((net.openvoxel.server.GameServer) server);
+        try { orig("net.openvoxel.server.GameServer", "start", false, void.class, int.class).invoke(server, port); }
         catch (Throwable t) { throw rethrow(t); }
     }
 

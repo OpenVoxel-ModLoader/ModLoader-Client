@@ -136,6 +136,9 @@ public final class Chat {
         f.setText(completionText);
     }
 
+    /** A ModLoader server answered /mlcomplete: recompute the popup for the current text on the next key/frame. */
+    public static void serverCompletionsArrived() { completionText = "\u0000"; }
+
     /** Candidates for the word being typed; also refreshes the popup state. */
     private static void refresh(String text) {
         if (text.equals(completionText) && !completions.isEmpty()) return;          // user accepted a suggestion
@@ -149,7 +152,9 @@ public final class Chat {
         } else if (text.startsWith("/")) {
             String[] parts = text.substring(1).replaceAll("^\\s+", "").split("\\s+", -1);   // keeps the empty word after a trailing space
             Function<String[], List<String>> fn = ARGS.get(parts[0].toLowerCase());
+            List<String> server = fn == null ? Net.serverCompletions(parts) : null;
             if (fn != null) { String[] args = Arrays.copyOfRange(parts, 1, parts.length); try { for (String c : fn.apply(args)) candidates.add(c + " "); } catch (Exception ignored) { } }
+            else if (server != null) for (String c : server) candidates.add(c + " ");
             else for (String p : playerNames()) candidates.add(p + " ");
         } else {
             for (String p : playerNames()) candidates.add(p + " ");

@@ -48,6 +48,7 @@ final class Transformer implements ClassFileTransformer {
         wrap("net/openvoxel/client/ErrorScreen", "build", "(FF)V", "errorScreenBuild");
         wrap("net/openvoxel/client/ClientMain", "startSingleplayer", "(Lnet/openvoxel/client/WorldSaves$Entry;)V", "startSingleplayer");
         wrap("net/openvoxel/client/ClientMain", "join", "(Ljava/lang/String;ILjava/lang/String;)V", "join");
+        wrap("net/openvoxel/server/GameServer", "start", "(I)V", "serverStart");
         wrap("net/openvoxel/engine/ui/ChatHud", "addLine", "(Ljava/lang/String;)V", "chatLine");
         wrap("net/openvoxel/engine/world/block/BlockType", "getModel", "(J)Lnet/openvoxel/engine/world/block/model/BlockModel;", "blockModel");
         wrap("net/openvoxel/engine/world/block/BlockType", "getTextureForFace", "(IJ)Lnet/openvoxel/engine/rendering/Texture;", "blockTexture");

@@ -53,7 +53,7 @@ public final class ClientCommands {
             else if (sub.equals("model")) async(() -> ChatHud.addLine("&7" + Skins.uploadModel()));
             else ChatHud.addLine("&cUsage: /skin <reload|upload|model>");
         });
-        register("give", "[player] <item|block> [count] - give items (ops on ModLoader servers)", Give::command);
+        // /give and /clear are server commands now: the inventory is the server's (native items).
         register("lang", "<code> - switch language (en_us, es_es, ...)", args -> {
             if (args.length < 1) { ChatHud.addLine("&7Languages: &e" + String.join(", ", Lang.available().keySet())); return; }
             Settings.language = args[0];
@@ -88,11 +88,6 @@ public final class ClientCommands {
                 case "clear": Mobs.clear(); ChatHud.addLine("&7Mobs removed"); break;
                 default: ChatHud.addLine("&7Mobs nearby: &e" + Mobs.count() + (Mobs.enabled ? "" : " &c(disabled)"));
             }
-        });
-        register("clear", "clear the hotbar and inventory", args -> {
-            java.util.Arrays.fill(BuiltinUI.HOTBAR, null); java.util.Arrays.fill(BuiltinUI.STORAGE, null);
-            BuiltinUI.select(net.openvoxel.engine.VoxelEngine.getEngine(), BuiltinUI.selected);
-            ChatHud.addLine("&7Inventory cleared");
         });
         register("chelp", "list client commands", args -> help());
     }

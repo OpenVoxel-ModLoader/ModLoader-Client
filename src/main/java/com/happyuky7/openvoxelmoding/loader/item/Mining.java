@@ -125,12 +125,7 @@ public final class Mining {
     /** Called from the applyEdit hook after a survival break went through: spawns a drop entity. */
     public static void onBroken(BlockType broken, long brokenState, int x, int y, int z) {
         BuiltinUI.sound().play("break");
-        Items.Stack tile = Tiles.onBlockBroken(x, y, z, brokenState);
-        if (tile != null) { Drops.spawn(tile, x, y, z); return; }
-        if (!dropsWithout(broken, BuiltinUI.held())) return;
-        Items.Stack drop = dropOf(broken);
-        if (drop == null) return;
-        Drops.spawn(drop, x, y, z);
+        Tiles.onBlockBroken(x, y, z, brokenState);   // the server spawns the drop and puts it in the native inventory
     }
 
     public static void pickup(Items.Stack stack) {
@@ -148,11 +143,7 @@ public final class Mining {
 
     /** Called from the applyEdit hook after a survival placement went through. */
     public static void onPlaced() {
-        Items.Stack held = BuiltinUI.held();
-        BuiltinUI.sound().play("place");
-        if (held == null || !held.isBlock()) return;
-        held.count--;
-        if (held.count <= 0) { BuiltinUI.HOTBAR[BuiltinUI.selected] = null; BuiltinUI.select(VoxelEngine.getEngine(), BuiltinUI.selected); }
+        BuiltinUI.sound().play("place");             // the server takes the block from the native stack
     }
 
     /** Break progress ring around the crosshair and the pickup popup. 2D rendering must be set up. */
