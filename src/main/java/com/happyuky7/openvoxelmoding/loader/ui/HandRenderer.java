@@ -22,6 +22,9 @@ import net.openvoxel.engine.world.block.model.BlockModel;
 import org.joml.Vector3d;
 import org.lwjgl.glfw.GLFW;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL15;
+import org.lwjgl.opengl.GL20;
+import org.lwjgl.opengl.GL30;
 import org.lwjgl.system.MemoryUtil;
 
 import java.lang.reflect.Field;
@@ -106,8 +109,18 @@ public final class HandRenderer {
     }
 
     private static class GlState {
-        boolean cull, blend, depth, alpha, tex2d; int depthFunc;
+        boolean cull, blend, depth, alpha, tex2d; int depthFunc, program, vao, arrayBuffer;
         void save() {
+            // Fixed-function drawing needs no shader bound. In first person the game draws the crosshair
+            // last through its UI batch (GLUIRenderer.flush) and leaves that program and its VAO bound,
+            // which made mobs, drops and the held item invisible (third person ends with the player
+            // renderer, which unbinds them, so F5 showed them).
+            program = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
+            vao = GL11.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING);
+            arrayBuffer = GL11.glGetInteger(GL15.GL_ARRAY_BUFFER_BINDING);
+            GL20.glUseProgram(0);
+            GL30.glBindVertexArray(0);
+            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
             cull = GL11.glIsEnabled(GL11.GL_CULL_FACE); blend = GL11.glIsEnabled(GL11.GL_BLEND); depth = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
             alpha = GL11.glIsEnabled(GL11.GL_ALPHA_TEST); tex2d = GL11.glIsEnabled(GL11.GL_TEXTURE_2D); depthFunc = GL11.glGetInteger(GL11.GL_DEPTH_FUNC);
             GL11.glEnable(GL11.GL_DEPTH_TEST);
@@ -127,6 +140,9 @@ public final class HandRenderer {
             if (blend) GL11.glEnable(GL11.GL_BLEND);
             if (!alpha) GL11.glDisable(GL11.GL_ALPHA_TEST);
             if (!tex2d) GL11.glDisable(GL11.GL_TEXTURE_2D);
+            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, arrayBuffer);
+            GL30.glBindVertexArray(vao);
+            GL20.glUseProgram(program);
         }
     }
 
