@@ -457,6 +457,24 @@ public final class Hooks {
         catch (Throwable t) { throw rethrow(t); }
     }
 
+    /**
+     * The client draws with OpenGL (HUD, hand, mobs, capes, lighting), so the game window always gets
+     * an OpenGL context while the ModLoader is loaded. The player's renderer choice in the game's
+     * settings is kept as is and still applies when the game runs without the ModLoader.
+     */
+    public static void configureWindowHints() {
+        net.openvoxel.engine.Settings settings = net.openvoxel.engine.Settings.get();
+        String chosen = settings.renderer;
+        boolean vulkan = "vulkan".equalsIgnoreCase(chosen);
+        if (vulkan) {
+            settings.renderer = "opengl";
+            System.out.println("[ModLoader] renderer: OpenGL (the game is set to Vulkan, which ModLoader does not support yet)");
+        }
+        try { orig("net.openvoxel.engine.gfx.GfxFactory", "configureWindowHints", true, void.class).invoke(); }
+        catch (Throwable t) { throw rethrow(t); }
+        finally { if (vulkan) settings.renderer = chosen; }
+    }
+
     public static void pauseMenuBuild(Object screen, float w, float h) {
         try { Screens.buildPauseMenu((net.openvoxel.engine.ui.widgets.Screen) screen, w, h); return; }
         catch (Throwable error) { System.err.println("[HappyUI] pause menu: " + error); error.printStackTrace(); }

@@ -70,10 +70,15 @@ public final class BuiltinUI {
         context.log("UI, F3, hand and game modes enabled (" + GameMode.label() + "); inventory and hotbar are the game's own.");
     }
 
+    /** Sets the swap interval; only valid with a current OpenGL context (never under Vulkan). */
+    public static void applyVsync() {
+        if (GLFW.glfwGetCurrentContext() != 0L) GLFW.glfwSwapInterval(Settings.vsync ? 1 : 0);
+    }
+
     /** GLFW calls must happen on the main thread, so the first frame finishes the setup. */
     private static void init(VoxelEngine engine) {
         initialized = true;
-        GLFW.glfwSwapInterval(Settings.vsync ? 1 : 0);
+        applyVsync();
         applyRenderDistance();
         // Chat scrolling is ours; everything else (native hotbar, inventory lists) goes to the game's callback.
         scroll = GLFWScrollCallback.create((window, dx, dy) -> {

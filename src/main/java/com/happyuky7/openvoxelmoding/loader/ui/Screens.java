@@ -251,7 +251,7 @@ public final class Screens {
             add(new McButton(lx, y, bw, bh, t("options.sound", onOff(Settings.sounds)), b -> { Settings.sounds = !Settings.sounds; b.setText(t("options.sound", onOff(Settings.sounds))); }));
             add(new McSlider(rx, y, bw, bh, Settings.volume, v -> t("options.volume", Math.round(v * 100)), v -> Settings.volume = v));
             y += step;
-            add(new McButton(lx, y, bw, bh, t("options.vsync", onOff(Settings.vsync)), b -> { Settings.vsync = !Settings.vsync; GLFW.glfwSwapInterval(Settings.vsync ? 1 : 0); b.setText(t("options.vsync", onOff(Settings.vsync))); }));
+            add(new McButton(lx, y, bw, bh, t("options.vsync", onOff(Settings.vsync)), b -> { Settings.vsync = !Settings.vsync; BuiltinUI.applyVsync(); b.setText(t("options.vsync", onOff(Settings.vsync))); }));
             add(new McSlider(rx, y, bw, bh, (Settings.renderDistance - 4) / 28f, v -> t("options.render", 4 + Math.round(v * 14) * 2), v -> { Settings.renderDistance = 4 + Math.round(v * 14) * 2; BuiltinUI.applyRenderDistance(); }));
             y += step;
             add(new McButton(lx, y, bw, bh, t("pause.gamemode", GameMode.label()), b -> { GameMode.set(Settings.isCreative() ? "survival" : "creative"); b.setText(t("pause.gamemode", GameMode.label())); }));
@@ -288,9 +288,23 @@ public final class Screens {
             add(new McButton(lx, y, bw, bh, t("options.textures"), b -> UIManager.get().openGUI(new TexturesScreen(cam, windowWidth, windowHeight))));
             add(new McButton(rx, y, bw, bh, t("options.controls"), b -> UIManager.get().openGUI(new ControlsScreen(cam, windowWidth, windowHeight))));
             y += step;
+            add(new McButton(lx, y, bw, bh, rendererLabel(), b -> {
+                net.openvoxel.engine.Settings game = net.openvoxel.engine.Settings.get();
+                game.renderer = "vulkan".equalsIgnoreCase(game.renderer) ? "opengl" : "vulkan";
+                game.save();
+                b.setText(rendererLabel());
+            }));
+            add(new McButton(rx, y, bw, bh, t("options.game"), b -> UIManager.get().openGUI(new net.openvoxel.engine.ui.SettingsScreen(cam, windowWidth, windowHeight))));
+            y += step;
+            dim(lx, y + 4, t("options.renderer.note"));
+            y += 20;
             dim(lx, y + 16, t("options.saved"));
         }
         static String modelLabel() { return t("skinmodel." + Settings.skinModel); }
+        /** The game's own renderer setting (applies on restart; ModLoader itself always runs OpenGL). */
+        static String rendererLabel() {
+            return t("options.renderer", "vulkan".equalsIgnoreCase(net.openvoxel.engine.Settings.get().renderer) ? "Vulkan" : "OpenGL");
+        }
         @Override public void onClose() { Settings.save(); super.onClose(); }
     }
 

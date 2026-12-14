@@ -45,6 +45,7 @@ final class Transformer implements ClassFileTransformer {
         wrap("net/openvoxel/client/net/AppearanceLoader", "apply", "(Ljava/lang/String;[BLjava/lang/String;Ljava/lang/String;)V", "appearanceApply");
         wrap("net/openvoxel/client/MainMenuScreen", "build", "(FF)V", "mainMenuBuild");
         wrap("net/openvoxel/engine/ui/PauseMenu", "build", "(FF)V", "pauseMenuBuild");
+        wrap("net/openvoxel/engine/gfx/GfxFactory", "configureWindowHints", "()V", "configureWindowHints");
         wrap("net/openvoxel/client/ErrorScreen", "build", "(FF)V", "errorScreenBuild");
         wrap("net/openvoxel/client/ClientMain", "startSingleplayer", "(Lnet/openvoxel/client/WorldSaves$Entry;)V", "startSingleplayer");
         wrap("net/openvoxel/client/ClientMain", "join", "(Ljava/lang/String;ILjava/lang/String;)V", "join");
