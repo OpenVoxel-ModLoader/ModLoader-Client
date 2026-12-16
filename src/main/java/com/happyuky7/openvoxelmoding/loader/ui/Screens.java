@@ -129,9 +129,17 @@ public final class Screens {
         list.clear();
         Camera cam = Mc.cameraIfInWorld();
         int iw = (int) w, ih = (int) h;
-        float bw = 300, bh = 40, gap = 8, half = (bw - gap) / 2, cx = w / 2f, y = h * 0.30f;
-        list.add(new Panel(0, 0, w, h, 0, 0, 0, 0.55f));
-        list.add(new McLabel(0, y - 24, t("pause.title")).centerIn(w));
+        // The game's pause menu look: dimmed world, one bordered panel with the logo and a column of buttons.
+        float bw = 300, bh = 38, gap = 8, half = (bw - gap) / 2, cx = w / 2f;
+        float panelW = bw + 48, panelH = 92 + 5 * (bh + gap) + 12 + 24;
+        float py0 = Math.max(10, (h - panelH) / 2f), y = py0 + 92;
+        float[] o = net.openvoxel.engine.ui.Theme.OVERLAY, pn = net.openvoxel.engine.ui.Theme.PANEL, bd = net.openvoxel.engine.ui.Theme.BORDER;
+        list.add(new Panel(0, 0, w, h, o[0], o[1], o[2], o[3]));
+        list.add(new Panel(cx - panelW / 2, py0, panelW, panelH, pn[0], pn[1], pn[2], 0.96f).withBorder(1, bd[0], bd[1], bd[2], 1));
+        try { list.add(new net.openvoxel.engine.ui.widgets.Image(cx - 76, py0 + 10, 152, 63.65f, "textures/logo.png")); }
+        catch (Throwable error) { list.add(new McLabel(0, py0 + 50, "OpenVoxel").centerIn(w)); }
+        list.add(new McLabel(0, py0 + 84, t("pause.title")).color(Mc.TEXT_DIM).centerIn(w));
+        y += 8;
         list.add(new McButton(cx - bw / 2, y, bw, bh, t("pause.back"), b -> screen.close()));
         list.add(new McButton(cx - bw / 2, y + (bh + gap), half, bh, t("pause.mods"), b -> UIManager.get().openGUI(new ModsScreen(cam, iw, ih))));
         list.add(new McButton(cx + gap / 2, y + (bh + gap), half, bh, t("menu.options"), b -> UIManager.get().openGUI(new SettingsScreen(cam, iw, ih))));
@@ -149,7 +157,7 @@ public final class Screens {
         }));
         list.add(new McButton(cx - bw / 2, y + 3 * (bh + gap), half, bh, t("menu.skin"), b -> UIManager.get().openGUI(new SkinScreen(cam, iw, ih))));
         list.add(new McButton(cx + gap / 2, y + 3 * (bh + gap), half, bh, t("menu.account"), b -> UIManager.get().openGUI(new AccountScreen(cam, iw, ih))));
-        list.add(new McButton(cx - bw / 2, y + 4 * (bh + gap) + 12, bw, bh, t("pause.quit"), b -> {
+        list.add(new McButton(cx - bw / 2, y + 4 * (bh + gap) + 8, bw, bh, t("pause.quit"), b -> {
             Runnable handler = VoxelEngine.getEngine().getExitToMenuHandler();
             if (handler != null) handler.run(); else UIManager.get().closeAllGUIs();
         }));
@@ -175,6 +183,18 @@ public final class Screens {
             add(new McButton(w / 2 - 100, h - 60, 200, 40, t("gui.done"), b -> close()));
         }
         Label dim(float x, float y, String text) { return add(new McLabel(x, y, text).color(Mc.TEXT_DIM)); }
+
+        /** Dim text wrapped at word boundaries to {@code w} pixels. @return the y below the last line */
+        float dimWrapped(float x, float y, float w, String text) {
+            StringBuilder line = new StringBuilder();
+            for (String word : text.split(" ")) {
+                String next = line.length() == 0 ? word : line + " " + word;
+                if (line.length() > 0 && GLUIRenderer.getTextWidth(next) > w) { dim(x, y, line.toString()); y += 22; line.setLength(0); line.append(word); }
+                else { line.setLength(0); line.append(next); }
+            }
+            if (line.length() > 0) { dim(x, y, line.toString()); y += 22; }
+            return y;
+        }
         void status(String s) {
             GLUIRenderer.setup2DRendering(windowWidth, windowHeight);
             Mc.centered(s, windowWidth / 2f, windowHeight - 76, Mc.YELLOW);
@@ -182,12 +202,20 @@ public final class Screens {
         }
     }
 
+    /** In a world: the game's dim overlay; in the menus: the game's animated menu backdrop. */
     static final class Backdrop extends Widget {
         private final boolean overlay;
-        Backdrop(float w, float h, boolean overlay) { super(0, 0, w, h); this.overlay = overlay; }
+        private Widget menu;
+        Backdrop(float w, float h, boolean overlay) {
+            super(0, 0, w, h);
+            this.overlay = overlay;
+            if (!overlay) try { menu = new net.openvoxel.engine.ui.widgets.MenuBackdrop(0, 0, w, h); } catch (Throwable error) { menu = null; }
+        }
         @Override protected void renderWidget() {
-            if (overlay) GLUIRenderer.drawPanel(0, 0, width, height, 0, 0, 0, 0.62f);
-            else Mc.dirt(0, 0, width, height, 0.28f);
+            float[] o = net.openvoxel.engine.ui.Theme.OVERLAY, bg = net.openvoxel.engine.ui.Theme.BG;
+            if (overlay) GLUIRenderer.drawPanel(0, 0, width, height, o[0], o[1], o[2], 0.7f);
+            else if (menu != null) { menu.render(); GLUIRenderer.drawPanel(0, 0, width, height, o[0], o[1], o[2], 0.35f); }
+            else GLUIRenderer.drawPanel(0, 0, width, height, bg[0], bg[1], bg[2], 1f);
         }
     }
 
@@ -244,62 +272,128 @@ public final class Screens {
     // ---- Options -----------------------------------------------------------------------
 
     static final class SettingsScreen extends Base {
+        /** Categories in the left column; the last one opened is remembered while the game runs. */
+        static final String[] CATEGORIES = {"video", "audio", "gameplay", "appearance", "controls"};
+        private static int category;
+
         SettingsScreen(Camera cam, int w, int h) { super(cam, w, h, t("options.title")); }
+
+        private void reopen() {
+            UIManager.get().closeTopGUI();
+            UIManager.get().openGUI(new SettingsScreen(cam, windowWidth, windowHeight));
+        }
+
         @Override protected void build(float w, float h) {
             frame(w, h);
-            float lx = w / 2 - 205, rx = w / 2 + 5, bw = 200, bh = 36, y = 84, step = 44;
-            add(new McButton(lx, y, bw, bh, t("options.sound", onOff(Settings.sounds)), b -> { Settings.sounds = !Settings.sounds; b.setText(t("options.sound", onOff(Settings.sounds))); }));
-            add(new McSlider(rx, y, bw, bh, Settings.volume, v -> t("options.volume", Math.round(v * 100)), v -> Settings.volume = v));
-            y += step;
-            add(new McButton(lx, y, bw, bh, t("options.vsync", onOff(Settings.vsync)), b -> { Settings.vsync = !Settings.vsync; BuiltinUI.applyVsync(); b.setText(t("options.vsync", onOff(Settings.vsync))); }));
-            add(new McSlider(rx, y, bw, bh, (Settings.renderDistance - 4) / 28f, v -> t("options.render", 4 + Math.round(v * 14) * 2), v -> { Settings.renderDistance = 4 + Math.round(v * 14) * 2; BuiltinUI.applyRenderDistance(); }));
-            y += step;
-            add(new McButton(lx, y, bw, bh, t("pause.gamemode", GameMode.label()), b -> { GameMode.set(Settings.isCreative() ? "survival" : "creative"); b.setText(t("pause.gamemode", GameMode.label())); }));
-            add(new McSlider(rx, y, bw, bh, (Settings.flySpeed - 0.25f) / 3.75f, v -> t("options.fly", 0.25f + v * 3.75f), v -> Settings.flySpeed = 0.25f + v * 3.75f));
-            y += step;
-            add(new McButton(lx, y, bw, bh, t("options.debug", t(Settings.debugEnabled ? "options.debug.always" : "options.debug.f3")), b -> { Settings.debugEnabled = !Settings.debugEnabled; b.setText(t("options.debug", t(Settings.debugEnabled ? "options.debug.always" : "options.debug.f3"))); }));
-            add(new McButton(rx, y, bw, bh, t("options.shaders", Settings.shaderPreset), b -> {
-                Settings.shaderPreset = Settings.shaderPreset.equals("Off") ? "Vibrant" : Settings.shaderPreset.equals("Vibrant") ? "Fog" : "Off";
-                b.setText(t("options.shaders", Settings.shaderPreset));
-            }));
-            y += step;
-            add(new McButton(lx, y, bw, bh, t("options.skinmodel", modelLabel()), b -> {
-                Settings.skinModel = Settings.skinModel.equals("auto") ? "steve" : Settings.skinModel.equals("steve") ? "alex" : "auto";
-                b.setText(t("options.skinmodel", modelLabel()));
-                Skins.reloadLocal();
-            }));
-            Map<String, String> langs = Lang.available();
-            add(new McButton(rx, y, bw, bh, t("options.language", langs.getOrDefault(Settings.language, Settings.language)), b -> {
-                List<String> codes = new ArrayList<>(langs.keySet());
-                int i = codes.indexOf(Settings.language);
-                Settings.language = codes.get((i + 1) % codes.size());
-                Lang.load(Settings.language);
-                Settings.save();
-                UIManager.get().closeTopGUI();
-                UIManager.get().openGUI(new SettingsScreen(cam, windowWidth, windowHeight));
-            }));
-            y += step;
-            add(new McButton(lx, y, bw, bh, t("options.cape", onOff(Settings.cape)), b -> { Settings.cape = !Settings.cape; b.setText(t("options.cape", onOff(Settings.cape))); }));
-            add(new McButton(rx, y, bw, bh, t("options.elytra", onOff(Settings.elytra)), b -> { Settings.elytra = !Settings.elytra; b.setText(t("options.elytra", onOff(Settings.elytra))); }));
-            y += step;
-            add(new McSlider(lx, y, bw, bh, Settings.musicVolume, v -> t("options.music", Math.round(v * 100)), v -> { Settings.musicVolume = v; if (v > 0) Music.start(); }));
-            add(new McButton(rx, y, bw, bh, t("options.fog", onOff(Settings.fog)), b -> { Settings.fog = !Settings.fog; b.setText(t("options.fog", onOff(Settings.fog))); }));
-            y += step;
-            add(new McButton(lx, y, bw, bh, t("options.textures"), b -> UIManager.get().openGUI(new TexturesScreen(cam, windowWidth, windowHeight))));
-            add(new McButton(rx, y, bw, bh, t("options.controls"), b -> UIManager.get().openGUI(new ControlsScreen(cam, windowWidth, windowHeight))));
-            y += step;
-            add(new McButton(lx, y, bw, bh, rendererLabel(), b -> {
-                net.openvoxel.engine.Settings game = net.openvoxel.engine.Settings.get();
-                game.renderer = "vulkan".equalsIgnoreCase(game.renderer) ? "opengl" : "vulkan";
-                game.save();
-                b.setText(rendererLabel());
-            }));
-            add(new McButton(rx, y, bw, bh, t("options.game"), b -> UIManager.get().openGUI(new net.openvoxel.engine.ui.SettingsScreen(cam, windowWidth, windowHeight))));
-            y += step;
-            dim(lx, y + 4, t("options.renderer.note"));
-            y += 20;
-            dim(lx, y + 16, t("options.saved"));
+            float total = Math.min(820, w - 40), side = 190, x0 = (w - total) / 2f, top = 76, bottom = h - 74;
+            float[] pn = net.openvoxel.engine.ui.Theme.PANEL, bd = net.openvoxel.engine.ui.Theme.BORDER;
+            add(new Panel(x0, top, total, bottom - top, pn[0], pn[1], pn[2], 0.96f).withBorder(1, bd[0], bd[1], bd[2], 1));
+            for (int i = 0; i < CATEGORIES.length; i++) {
+                final int index = i;
+                add(new TabButton(x0 + 12, top + 14 + i * 44, side - 24, 36, t("options.cat." + CATEGORIES[i]), i == category, () -> { category = index; reopen(); }));
+            }
+            add(new Divider(x0 + side - 1, top + 12, bottom - top - 24));
+            float cx = x0 + side + 16, cw = total - side - 32, gap = 12, bw = (cw - gap) / 2, bh = 36, step = 46;
+            float lx = cx, rx = cx + bw + gap, y = top + 44;
+            add(new SectionLabel(cx, top + 26, cw, t("options.cat." + CATEGORIES[category])));
+            switch (CATEGORIES[category]) {
+                case "video": {
+                    add(new McSlider(lx, y, bw, bh, (Settings.renderDistance - 4) / 28f, v -> t("options.render", 4 + Math.round(v * 14) * 2), v -> { Settings.renderDistance = 4 + Math.round(v * 14) * 2; BuiltinUI.applyRenderDistance(); }));
+                    add(new McButton(rx, y, bw, bh, t("options.vsync", onOff(Settings.vsync)), b -> { Settings.vsync = !Settings.vsync; BuiltinUI.applyVsync(); b.setText(t("options.vsync", onOff(Settings.vsync))); }));
+                    y += step;
+                    add(new McButton(lx, y, bw, bh, t("options.fog", onOff(Settings.fog)), b -> { Settings.fog = !Settings.fog; b.setText(t("options.fog", onOff(Settings.fog))); }));
+                    add(new McButton(rx, y, bw, bh, t("options.shaders", Settings.shaderPreset), b -> {
+                        Settings.shaderPreset = Settings.shaderPreset.equals("Off") ? "Vibrant" : Settings.shaderPreset.equals("Vibrant") ? "Fog" : "Off";
+                        b.setText(t("options.shaders", Settings.shaderPreset));
+                    }));
+                    y += step;
+                    add(new McButton(lx, y, bw, bh, t("options.debug", t(Settings.debugEnabled ? "options.debug.always" : "options.debug.f3")), b -> { Settings.debugEnabled = !Settings.debugEnabled; b.setText(t("options.debug", t(Settings.debugEnabled ? "options.debug.always" : "options.debug.f3"))); }));
+                    add(new McButton(rx, y, bw, bh, t("options.textures"), b -> UIManager.get().openGUI(new TexturesScreen(cam, windowWidth, windowHeight))));
+                    y += step + 10;
+                    add(new SectionLabel(cx, y, cw, t("options.section.game")));
+                    y += 18;
+                    add(new McButton(lx, y, bw, bh, rendererLabel(), b -> {
+                        net.openvoxel.engine.Settings game = net.openvoxel.engine.Settings.get();
+                        game.renderer = "vulkan".equalsIgnoreCase(game.renderer) ? "opengl" : "vulkan";
+                        game.save();
+                        b.setText(rendererLabel());
+                    }));
+                    add(new McButton(rx, y, bw, bh, t("options.game"), b -> UIManager.get().openGUI(new net.openvoxel.engine.ui.SettingsScreen(cam, windowWidth, windowHeight))));
+                    y += step;
+                    float ny = dimWrapped(cx, y + 6, cw, t("options.renderer.note"));
+                    dimWrapped(cx, ny, cw, t("options.game.note"));
+                    break;
+                }
+                case "audio": {
+                    add(new McButton(lx, y, bw, bh, t("options.sound", onOff(Settings.sounds)), b -> { Settings.sounds = !Settings.sounds; b.setText(t("options.sound", onOff(Settings.sounds))); }));
+                    add(new McSlider(rx, y, bw, bh, Settings.volume, v -> t("options.volume", Math.round(v * 100)), v -> Settings.volume = v));
+                    y += step;
+                    add(new McSlider(lx, y, bw, bh, Settings.musicVolume, v -> t("options.music", Math.round(v * 100)), v -> { Settings.musicVolume = v; if (v > 0) Music.start(); }));
+                    y += step;
+                    dimWrapped(cx, y + 6, cw, t("options.audio.note"));
+                    break;
+                }
+                case "gameplay": {
+                    add(new McButton(lx, y, bw, bh, t("pause.gamemode", GameMode.label()), b -> {
+                        if (!Cheats.allowed()) { b.setText(t("pause.needcheats")); return; }
+                        GameMode.set(Settings.isCreative() ? "survival" : "creative");
+                        b.setText(t("pause.gamemode", GameMode.label()));
+                    }));
+                    add(new McSlider(rx, y, bw, bh, (Settings.flySpeed - 0.25f) / 3.75f, v -> t("options.fly", 0.25f + v * 3.75f), v -> Settings.flySpeed = 0.25f + v * 3.75f));
+                    y += step;
+                    if (Cheats.singleplayer()) add(new McButton(lx, y, bw, bh, t("pause.cheats", onOff(Cheats.allowed())), b -> { Cheats.set(!Cheats.allowed()); b.setText(t("pause.cheats", onOff(Cheats.allowed()))); }));
+                    break;
+                }
+                case "appearance": {
+                    add(new McButton(lx, y, bw, bh, t("options.skinmodel", modelLabel()), b -> {
+                        Settings.skinModel = Settings.skinModel.equals("auto") ? "steve" : Settings.skinModel.equals("steve") ? "alex" : "auto";
+                        b.setText(t("options.skinmodel", modelLabel()));
+                        Skins.reloadLocal();
+                    }));
+                    add(new McButton(rx, y, bw, bh, t("menu.skin") + "...", b -> UIManager.get().openGUI(new SkinScreen(cam, windowWidth, windowHeight))));
+                    y += step;
+                    add(new McButton(lx, y, bw, bh, t("options.cape", onOff(Settings.cape)), b -> { Settings.cape = !Settings.cape; b.setText(t("options.cape", onOff(Settings.cape))); }));
+                    add(new McButton(rx, y, bw, bh, t("options.elytra", onOff(Settings.elytra)), b -> { Settings.elytra = !Settings.elytra; b.setText(t("options.elytra", onOff(Settings.elytra))); }));
+                    break;
+                }
+                default: {
+                    Map<String, String> langs = Lang.available();
+                    add(new McButton(lx, y, bw, bh, t("options.language", langs.getOrDefault(Settings.language, Settings.language)), b -> {
+                        List<String> codes = new ArrayList<>(langs.keySet());
+                        int i = codes.indexOf(Settings.language);
+                        Settings.language = codes.get((i + 1) % codes.size());
+                        Lang.load(Settings.language);
+                        Settings.save();
+                        reopen();
+                    }));
+                    add(new McButton(rx, y, bw, bh, t("options.controls"), b -> UIManager.get().openGUI(new ControlsScreen(cam, windowWidth, windowHeight))));
+                    break;
+                }
+            }
+            dim(cx, bottom - 16, t("options.saved"));
         }
+
+        /** Category entry of the options sidebar. */
+        static final class TabButton extends Button {
+            private final String label; private final boolean active;
+            TabButton(float x, float y, float w, float h, String label, boolean active, Runnable onClick) {
+                super(x, y, w, h, label, b -> onClick.run());
+                this.label = label; this.active = active;
+            }
+            @Override protected void renderWidget() { Mc.tab(x, y, width, height, label, hovered, active); }
+        }
+
+        static final class SectionLabel extends Widget {
+            private final String caption;
+            SectionLabel(float x, float y, float w, String caption) { super(x, y, w, 2); this.caption = caption; }
+            @Override protected void renderWidget() { Mc.section(caption, x, y, width); }
+        }
+
+        static final class Divider extends Widget {
+            Divider(float x, float y, float h) { super(x, y, 1, h); }
+            @Override protected void renderWidget() { float[] b = net.openvoxel.engine.ui.Theme.BORDER; GLUIRenderer.drawRect(x, y, 1, height, b[0], b[1], b[2], 1f); }
+        }
+
         static String modelLabel() { return t("skinmodel." + Settings.skinModel); }
         /** The game's own renderer setting (applies on restart; ModLoader itself always runs OpenGL). */
         static String rendererLabel() {

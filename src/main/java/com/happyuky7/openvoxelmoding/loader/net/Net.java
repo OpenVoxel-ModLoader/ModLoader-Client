@@ -35,6 +35,20 @@ public final class Net {
     /** True once a ModLoader server answered: game mode changes then go through the server. */
     public static volatile boolean managed;
     static volatile String serverVersion = "";
+
+    /**
+     * ModLoader protocol version this client speaks (see the package documentation). Bump it, and the server's
+     * {@code Protocol.VERSION}, whenever a message changes.
+     */
+    public static final int PROTOCOL = 2;
+    /** Features this client can use when the server offers them. */
+    public static final String FEATURES = "inv.drag,inv.collect,inv.pick,armor,craft.v2";
+    /** Negotiated protocol: 0 no ModLoader server, 1 a 1.2 server (no handshake), 2+ from {@code ML:proto}. */
+    public static volatile int protocol;
+    private static volatile java.util.Set<String> features = java.util.Collections.emptySet();
+
+    /** True when the server negotiated {@code feature}; otherwise the client falls back to native slot clicks. */
+    public static boolean has(String feature) { return managed && protocol >= 2 && features.contains(feature); }
     static final List<String> SERVER_COMMANDS = new ArrayList<>();
     private static final List<String> TAB = new ArrayList<>(), TAB_NAMES = new ArrayList<>();
     private static String tabHeader = "", tabFooter = "";
@@ -53,13 +67,13 @@ public final class Net {
     }
 
     public static void onWorldEnter(VoxelEngine e) {
-        managed = false; serverVersion = ""; helloSent = false;
+        managed = false; serverVersion = ""; helloSent = false; protocol = 0; features = java.util.Collections.emptySet();
         SERVER_COMMANDS.clear(); TAB.clear(); TAB_NAMES.clear(); tabHeader = ""; tabFooter = "";
         helloNs = System.nanoTime();
     }
 
     public static void onWorldExit() {
-        managed = false; helloSent = false; helloNs = 0; TAB.clear(); TAB_NAMES.clear(); SERVER_COMMANDS.clear();
+        managed = false; helloSent = false; helloNs = 0; protocol = 0; features = java.util.Collections.emptySet(); TAB.clear(); TAB_NAMES.clear(); SERVER_COMMANDS.clear();
         com.happyuky7.openvoxelmoding.loader.crafting.ServerCrafting.clear();
         synchronized (COMPLETIONS) { COMPLETIONS.clear(); }
         REQUESTED.clear();
@@ -78,7 +92,7 @@ public final class Net {
         long since = System.nanoTime() - helloNs;
         if (!helloSent && since >= 1_500_000_000L) {          // let the join finish first
             helloSent = true;
-            sendRaw(e, "/mlhello " + Agent.VERSION);
+            sendRaw(e, "/mlhello " + Agent.VERSION + " proto=" + PROTOCOL + " feat=" + FEATURES);
         }
         // Mod development: -Dml.autorun="/give apple 5;/gamemode creative" runs once after the first join.
         if (helloSent && !autorunDone && since >= 3_000_000_000L) {
@@ -115,9 +129,20 @@ public final class Net {
         String cmd = sp < 0 ? body : body.substring(0, sp), arg = sp < 0 ? "" : body.substring(sp + 1);
         try {
             switch (cmd) {
-                case "hello": managed = true; serverVersion = arg.trim(); System.out.println("[ModLoader] server has ModLoader " + serverVersion); break;
+                case "hello": managed = true; serverVersion = arg.trim(); if (protocol == 0) protocol = 1; System.out.println("[ModLoader] server has ModLoader " + serverVersion); break;
+                case "proto": {
+                    String[] f = arg.trim().split(" ", 2);
+                    try { protocol = Math.min(PROTOCOL, Integer.parseInt(f[0])); } catch (NumberFormatException ex) { protocol = 1; }
+                    java.util.Set<String> set = new java.util.LinkedHashSet<>();
+                    if (f.length > 1) for (String s : f[1].split(",")) if (!s.trim().isEmpty() && FEATURES.contains(s.trim())) set.add(s.trim());
+                    features = java.util.Collections.unmodifiableSet(set);
+                    System.out.println("[ModLoader] protocol v" + protocol + " (client v" + PROTOCOL + "), features " + (set.isEmpty() ? "none" : String.join(",", set)));
+                    break;
+                }
+                case "known": com.happyuky7.openvoxelmoding.loader.crafting.ServerCrafting.onKnown(arg); break;
                 case "cmds": SERVER_COMMANDS.clear(); for (String c : arg.split(",")) if (!c.trim().isEmpty()) SERVER_COMMANDS.add(c.trim()); break;
                 case "gm": applyGameMode(arg.trim()); break;
+                case "armor": com.happyuky7.openvoxelmoding.loader.gameplay.Survival.onArmor(arg); break;
                 // "give" is gone since 1.2.0: items are native and the server puts them in the inventory.
                 case "title": {
                     String[] t = arg.split("\t", -1);

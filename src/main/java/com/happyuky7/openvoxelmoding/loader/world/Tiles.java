@@ -494,7 +494,7 @@ public final class Tiles {
 
     private static void quad(Texture t, float ax, float ay, float az, float bx, float by, float bz, float cx, float cy, float cz, float dx, float dy, float dz, float shade) {
         if (t == null) return;
-        t.bind();
+        com.happyuky7.openvoxelmoding.loader.ui.GfxSync.bind(t);
         GL11.glColor4f(shade, shade, shade, 1f);
         GL11.glBegin(GL11.GL_QUADS);
         GL11.glTexCoord2f(0, 0); GL11.glVertex3f(ax, ay, az);

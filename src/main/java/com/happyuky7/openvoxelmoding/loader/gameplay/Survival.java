@@ -43,9 +43,39 @@ public final class Survival {
 
     public static void reset() { hunger = 20f; exhaustion = 0; lastX = Double.NaN; eating = 0f; }
 
+    /** Worn armor as native material names (head, chest, legs, feet), sent by the ModLoader server ({@code ML:armor}). */
+    public static final net.openvoxel.engine.item.Material[] ARMOR_WORN = new net.openvoxel.engine.item.Material[4];
+
+    /** {@code ML:armor <head>,<chest>,<legs>,<feet>} ({@code -} = empty). */
+    public static void onArmor(String arg) {
+        String[] parts = arg.trim().split(",", -1);
+        for (int i = 0; i < 4; i++) {
+            String n = i < parts.length ? parts[i].trim() : "-";
+            net.openvoxel.engine.item.Material m = n.isEmpty() || n.equals("-") ? null : net.openvoxel.engine.item.Material.byName(n);
+            ARMOR_WORN[i] = m;
+            ARMOR[i] = m == null ? null : NativeInventory.view(new net.openvoxel.engine.item.ItemStack(m, 1));
+        }
+    }
+
+    /** 0..3 for armor ({@code slot:head|chest|legs|feet} tag or a ModLoader armor item), -1 otherwise. */
+    public static int armorSlot(net.openvoxel.engine.item.Material m) {
+        if (m == null) return -1;
+        String[] names = {"head", "chest", "legs", "feet"};
+        for (String t : m.tags()) if (t.startsWith("slot:")) for (int i = 0; i < 4; i++) if (t.substring(5).equals(names[i])) return i;
+        Items.Stack v = NativeInventory.view(new net.openvoxel.engine.item.ItemStack(m, 1));
+        return v != null && v.item != null && v.item.isArmor() ? v.item.armorSlot() : -1;
+    }
+
+    static int armorValue(net.openvoxel.engine.item.Material m) {
+        for (String t : m.tags()) if (t.startsWith("armor:")) try { return Integer.parseInt(t.substring(6)); } catch (NumberFormatException ignored) { }
+        Items.Stack v = NativeInventory.view(new net.openvoxel.engine.item.ItemStack(m, 1));
+        return v != null && v.item != null ? v.item.value : 0;
+    }
+
     public static int armorPoints() {
         int p = 0;
-        for (Items.Stack s : ARMOR) if (s != null && s.item != null) p += s.item.value;
+        for (net.openvoxel.engine.item.Material m : ARMOR_WORN) if (m != null) p += armorValue(m);
+        for (int i = 0; i < 4; i++) if (ARMOR_WORN[i] == null && ARMOR[i] != null && ARMOR[i].item != null) p += ARMOR[i].item.value;
         return Math.min(20, p);
     }
 

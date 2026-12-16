@@ -71,6 +71,28 @@ public final class BuiltinUI {
     }
 
     /** Sets the swap interval; only valid with a current OpenGL context (never under Vulkan). */
+    private static final boolean DEBUG_DROPS = Boolean.getBoolean("ml.debugdrops");
+    private static long lastDropDebug;
+
+    /** -Dml.debugdrops=true: logs how many native item drops the client tracks. */
+    private static void debugDrops() {
+        try {
+            net.openvoxel.client.net.NetClient nc = net.openvoxel.client.ClientMain.getNet();
+            if (nc == null) { System.out.println("[ModLoader][debug] drops: no NetClient"); return; }
+            java.lang.reflect.Field f = net.openvoxel.client.net.ItemDrops.class.getDeclaredField("drops");
+            f.setAccessible(true);
+            java.util.Map<?, ?> drops = (java.util.Map<?, ?>) f.get(nc.getItemDrops());
+            StringBuilder where = new StringBuilder();
+            for (Object tracked : drops.values()) {
+                java.lang.reflect.Field ef = tracked.getClass().getDeclaredField("entity"); ef.setAccessible(true);
+                net.openvoxel.engine.entity.ItemEntity ie = (net.openvoxel.engine.entity.ItemEntity) ef.get(tracked);
+                where.append(String.format(" [%s x%d @ %.1f %.1f %.1f]", ie.stack().material().itemName(), ie.stack().count(), ie.position.x, ie.position.y, ie.position.z));
+            }
+            org.joml.Vector3d cp = VoxelEngine.getEngine().getCamera().getPosition();
+            System.out.println(String.format("[ModLoader][debug] native drops tracked: %d, camera %.1f %.1f %.1f%s", drops.size(), cp.x, cp.y, cp.z, where));
+        } catch (Throwable t) { System.out.println("[ModLoader][debug] drops: " + t); }
+    }
+
     public static void applyVsync() {
         if (GLFW.glfwGetCurrentContext() != 0L) GLFW.glfwSwapInterval(Settings.vsync ? 1 : 0);
     }
@@ -132,6 +154,11 @@ public final class BuiltinUI {
         engine.getCamera().getInputHandler().setCustomInventory(inventorySupplier);
     }
 
+    /** Opens the ModLoader inventory (used by {@link DebugInput}). */
+    static void openInventory() {
+        if (inventorySupplier != null && !UIManager.get().hasActiveGUIs()) UIManager.get().openGUI(inventorySupplier.get());
+    }
+
     @SuppressWarnings("unchecked")
     static GUI topGui() {
         try {
@@ -152,6 +179,7 @@ public final class BuiltinUI {
         Survival.tick(engine, dt);
         Mining.tick(engine, dt);
         Drops.tick(engine, dt);
+        if (DEBUG_DROPS && now - lastDropDebug > 2_000_000_000L) { lastDropDebug = now; debugDrops(); }
         Tiles.tick(engine, dt);
         Net.tick(engine);
         Mobs.tick(engine, dt);
@@ -159,6 +187,13 @@ public final class BuiltinUI {
         GUI top = topGui();
         // The game's inventory screen (key I) turns the window grey in 0.0.8-Debug: key I opens ours instead.
         installInventoryScreen(engine);
+        // Key E in creative opens the game's own creative list, which cannot show mod items: swap in ours.
+        if (top instanceof net.openvoxel.engine.gui.PlayerInventory && inventorySupplier != null
+                && !Boolean.getBoolean("ml.nativeinventory")) {
+            UIManager.get().closeTopGUI();
+            UIManager.get().openGUI(inventorySupplier.get());
+            top = topGui();
+        }
         NativeInventory.mirror();
         com.happyuky7.openvoxelmoding.loader.crafting.ServerCrafting.tick(engine);
         Object renderer = engine.getRenderer();
@@ -168,6 +203,7 @@ public final class BuiltinUI {
             else { Drops.clear(); Mobs.clear(); Music.stop(); Tiles.unload(); Net.onWorldExit(); }
         }
         if (!engine.isWorldActive() || engine.getCamera() == null) return;
+        DebugInput.tick(top);
         Camera camera = engine.getCamera();
         // Death (local or reported by the server): show the death screen once.
         if (engine.getLocalPlayer() != null && engine.getLocalPlayer().dead) {

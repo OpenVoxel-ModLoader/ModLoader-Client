@@ -70,11 +70,27 @@ public final class GameMode {
         return false;
     }
 
+    private static int lastNative = -1;
+
+    /**
+     * 0.0.9 has its own game mode (0 survival, 1 creative, set by the server's /gamemode). On a server without
+     * the ModLoader core it is the only source, so the local mode follows it; ModLoader servers mirror theirs into it.
+     */
+    private static void syncNative(VoxelEngine e) {
+        if (Net.managed || e.getLocalPlayer() == null) return;
+        int mode = e.getLocalPlayer().gameMode;
+        if (mode == lastNative) return;
+        lastNative = mode;
+        String m = mode == 1 ? "creative" : "survival";
+        if (!Settings.gameMode.equals(m)) setLocal(m);
+    }
+
     public static void tick(VoxelEngine e) {
         long now = System.nanoTime();
         float dt = lastNs == 0 ? 0.016f : Math.min(0.1f, (now - lastNs) / 1e9f);
         lastNs = now;
-        if (!e.isWorldActive() || e.getCamera() == null || e.getPhysics() == null) { flying = false; fallStart = Double.NaN; return; }
+        if (!e.isWorldActive() || e.getCamera() == null || e.getPhysics() == null) { flying = false; fallStart = Double.NaN; lastNative = -1; return; }
+        syncNative(e);
         long window = UIManager.get().getWindow();
         boolean gui = UIManager.get().hasActiveGUIs();
         boolean space = !gui && Keybinds.down(window, "jump");

@@ -2,13 +2,13 @@
 rem Plain-javac build (no Gradle needed). Equivalent to: gradlew.bat jar
 setlocal
 cd /d "%~dp0"
-set "OUT=dist\ModLoader-v1.2.1-vgame-0.0.8-client.jar"
+set "OUT=dist\ModLoader-v1.3.0-vgame-0.0.9-client.jar"
 set "GAME=%OPENVOXEL_GAME_JAR%"
-if "%GAME%"=="" if exist "..\..\..\Game\versions\0.0.8-Debug\openvoxel-0.0.8-Debug.jar" set "GAME=..\..\..\Game\versions\0.0.8-Debug\openvoxel-0.0.8-Debug.jar"
-if "%GAME%"=="" if exist "..\..\Game\versions\0.0.8-Debug\openvoxel-0.0.8-Debug.jar" set "GAME=..\..\Game\versions\0.0.8-Debug\openvoxel-0.0.8-Debug.jar"
+if "%GAME%"=="" if exist "..\..\..\Game\versions\0.0.9-Debug\openvoxel-0.0.9-Debug.jar" set "GAME=..\..\..\Game\versions\0.0.9-Debug\openvoxel-0.0.9-Debug.jar"
+if "%GAME%"=="" if exist "..\..\Game\versions\0.0.9-Debug\openvoxel-0.0.9-Debug.jar" set "GAME=..\..\Game\versions\0.0.9-Debug\openvoxel-0.0.9-Debug.jar"
 if "%GAME%"=="" if exist "game\openvoxel.jar" set "GAME=game\openvoxel.jar"
 if "%GAME%"=="" (
-  echo Game JAR not found. Set OPENVOXEL_GAME_JAR to openvoxel-0.0.8-Debug.jar ^(download it once with the official launcher^).
+  echo Game JAR not found. Set OPENVOXEL_GAME_JAR to openvoxel-0.0.9-Debug.jar ^(download it once with the official launcher^).
   exit /b 1
 )
 if exist build\classes rmdir /s /q build\classes

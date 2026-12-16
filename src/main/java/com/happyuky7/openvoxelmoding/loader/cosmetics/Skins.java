@@ -260,7 +260,41 @@ public final class Skins {
 
     // ---- First-person arm texture ------------------------------------------------------
 
+    private static BufferedImage debugSkin;
+
+    /** True for the engine's labelled debug skin (the fallback when the player has no skin at all). */
+    static boolean isDebugSkin(BufferedImage img) {
+        try {
+            if (debugSkin == null) debugSkin = normalize(decode(defaultSkin()));
+            if (img.getWidth() != debugSkin.getWidth() || img.getHeight() != debugSkin.getHeight()) return false;
+            int s = img.getWidth() / 64;
+            int[][] probes = {{44, 20}, {48, 26}, {41, 30}, {20, 22}, {8, 10}, {4, 22}};
+            for (int[] q : probes) if (img.getRGB(q[0] * s, q[1] * s) != debugSkin.getRGB(q[0] * s, q[1] * s)) return false;
+            return true;
+        } catch (Exception error) { return false; }
+    }
+
+    /**
+     * First-person arm when there is no real skin: a plain Steve-like arm (skin tone, teal sleeve at the
+     * shoulder) instead of the debug skin's labels, which looked like a glitched texture in front of the camera.
+     */
+    static BufferedImage defaultArm() {
+        BufferedImage img = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
+        java.util.Random r = new java.util.Random(7);
+        for (int y = 16; y < 32; y++) for (int x = 40; x < 56; x++) {
+            boolean sleeve = y >= 20 && y < 24 || (y < 20 && x >= 44 && x < 48);    // upper 4 rows of the sides + top
+            int base = sleeve ? 0x00A3A3 : 0xC08A6A;
+            int jitter = r.nextInt(13) - 6;
+            int cr = clamp(((base >> 16) & 255) + jitter), cg = clamp(((base >> 8) & 255) + jitter), cb = clamp((base & 255) + jitter);
+            img.setRGB(x, y, 0xFF000000 | (cr << 16) | (cg << 8) | cb);
+        }
+        return img;
+    }
+
+    private static int clamp(int v) { return Math.max(0, Math.min(255, v)); }
+
     private static void setHand(BufferedImage img, boolean slim) throws IOException {
+        if (isDebugSkin(img)) { img = defaultArm(); slim = false; }
         Texture old = handTex;
         handTex = new Texture(encode(img));
         handSlim = slim;

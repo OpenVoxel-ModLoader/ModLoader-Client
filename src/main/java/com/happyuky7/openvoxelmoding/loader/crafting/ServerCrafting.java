@@ -73,7 +73,7 @@ public final class ServerCrafting {
         else if (arg.startsWith("crafting2")) pendingOpen = 2;
     }
 
-    public static synchronized void clear() { RECIPES.clear(); pendingOpen = 0; }
+    public static synchronized void clear() { RECIPES.clear(); pendingOpen = 0; QUEUE.clear(); KNOWN.clear(); }
 
     private static boolean craftKeyWasDown;
 
@@ -81,6 +81,7 @@ public final class ServerCrafting {
     public static void tick(VoxelEngine engine) {
         int open = pendingOpen;
         if (open != 0) { pendingOpen = 0; openScreen(engine, open); }
+        tickQueue();
         long window = UIManager.get().getWindow();
         boolean down = window != 0 && Keybinds.down(window, "craft");
         boolean edge = down && !craftKeyWasDown;
@@ -91,7 +92,7 @@ public final class ServerCrafting {
     public static void openScreen(VoxelEngine engine, int grid) {
         if (engine == null || !engine.isWorldActive()) return;
         if (!com.happyuky7.openvoxelmoding.loader.net.Net.managed) { ChatHud.addLine(Lang.t("craft.no_server")); return; }
-        UIManager.get().openGUI(new Screen(engine, grid));
+        UIManager.get().openGUI(new CraftingScreen(engine, grid));
     }
 
     // ---- Inventory counts --------------------------------------------------------------
@@ -137,134 +138,91 @@ public final class ServerCrafting {
         return n.replace('_', ' ');
     }
 
-    // ---- Screen ------------------------------------------------------------------------
+    // ---- Shared with the inventory screen ----------------------------------------------
 
-    static final class Screen extends GUI {
-        static final float SLOT = 40, GAP = 4; static final int COLS = 9;
-        final VoxelEngine engine; final int grid;
-        int width, height, scroll; float px, py, pw, ph;
-        List<Recipe> shown = new ArrayList<>();
-        long lastRefresh;
+    /** How many times {@code r} can be crafted from the player's native inventory right now. */
+    public static int timesCraftable(Recipe r) { return craftable(r); }
 
-        Screen(VoxelEngine engine, int grid) { this.engine = engine; this.grid = grid; }
+    /** Icon of the recipe result (count = recipe output), or null for unknown materials. */
+    public static Items.Stack resultIcon(Recipe r) { return icon(r.result, r.count); }
 
-        int rowsVisible() { return 6; }
+    /** Native material of the recipe result, or null. */
+    public static Material resultMaterial(Recipe r) { return Material.byName(r.result); }
 
-        void refresh() {
-            List<Recipe> ok = new ArrayList<>(), missing = new ArrayList<>();
-            for (Recipe r : recipes()) {
-                if (r.grid > grid) continue;
-                (craftable(r) > 0 ? ok : missing).add(r);
-            }
-            ok.addAll(missing);
-            shown = ok;
-            int maxScroll = Math.max(0, (shown.size() + COLS - 1) / COLS - rowsVisible());
-            scroll = Math.max(0, Math.min(scroll, maxScroll));
+    /** Tooltip lines: result, then every ingredient with the amount the player has (colour codes). */
+    public static List<String> describe(Recipe r, int grid) {
+        List<String> lines = new ArrayList<>();
+        lines.add(label(r.result) + (r.count > 1 ? " x" + r.count : ""));
+        PlayerEntity p = NativeInventory.player();
+        Inventory inv = p == null ? null : p.inventory();
+        for (Map.Entry<String, Integer> e : r.ingredients.entrySet()) {
+            int have = inv == null ? 0 : count(inv, e.getKey());
+            lines.add((have >= e.getValue() ? "&a" : "&c") + e.getValue() + "x " + label(e.getKey()) + " &7(" + have + ")");
         }
+        if (r.grid == 3 && grid < 3) lines.add(Lang.t("craft.needs_table"));
+        return lines;
+    }
 
-        void relayout() {
-            pw = COLS * (SLOT + GAP) - GAP + 32;
-            ph = 44 + rowsVisible() * (SLOT + GAP) + 40;
-            px = (width - pw) / 2f; py = (height - ph) / 2f;
-        }
+    /** Asks the server to craft {@code r} {@code times} times (it checks and moves the items). */
+    public static void craft(Recipe r, int times) {
+        if (r == null || times <= 0) return;
+        NativeInventory.command("/mlcraft " + r.id + " " + times);
+    }
 
-        @Override public void onOpen() {
-            int[] s = Mc.windowSize(); width = s[0]; height = s[1];
-            if (engine.getCamera() != null && engine.getCamera().getInputHandler() != null) engine.getCamera().getInputHandler().paused = true;
-            relayout(); refresh();
-        }
+    // ---- Discovery (protocol feature craft.v2) -------------------------------------------
 
-        @Override public void onTick(long ticks) {
-            int[] s = Mc.windowSize();
-            if (s[0] != width || s[1] != height) { width = s[0]; height = s[1]; relayout(); }
-            long now = System.nanoTime();
-            if (now - lastRefresh > 250_000_000L) { lastRefresh = now; refresh(); }   // inventory changes come from the server
-        }
+    private static final java.util.Set<String> KNOWN = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
-        float cellX(int i) { return px + 16 + (i % COLS) * (SLOT + GAP); }
-        float cellY(int i) { return py + 44 + (i / COLS - scroll) * (SLOT + GAP); }
-        boolean visible(int i) { int row = i / COLS - scroll; return row >= 0 && row < rowsVisible(); }
+    /** {@code ML:known clear} / {@code ML:known <id>,<id>...} (append). */
+    public static void onKnown(String arg) {
+        String a = arg.trim();
+        if (a.equals("clear")) { KNOWN.clear(); return; }
+        for (String id : a.split(",")) if (!id.isEmpty()) KNOWN.add(id);
+    }
 
-        int hit(float mx, float my) {
-            for (int i = 0; i < shown.size(); i++)
-                if (visible(i) && GLUIRenderer.isPointInRect(mx, my, cellX(i), cellY(i), SLOT, SLOT)) return i;
-            return -1;
-        }
+    public static boolean isKnown(String id) { return KNOWN.contains(id); }
 
-        @Override public void render() {
-            GLUIRenderer.setup2DRendering(width, height);
-            try {
-                GLUIRenderer.drawPanel(0, 0, width, height, 0, 0, 0, 0.6f);
-                Mc.window(px, py, pw, ph);
-                float[] d = Mc.TEXT_DARK;
-                GLUIRenderer.drawText(Lang.t(grid == 3 ? "container.crafting" : "craft.title"), px + 16, py + 26, d[0], d[1], d[2], 1f);
-                float[] mouse = Mc.mouse();
-                int hover = hit(mouse[0], mouse[1]);
-                for (int i = 0; i < shown.size(); i++) {
-                    if (!visible(i)) continue;
-                    Recipe r = shown.get(i);
-                    float x = cellX(i), y = cellY(i);
-                    boolean can = craftable(r) > 0;
-                    Mc.slot(x, y, SLOT, i == hover);
-                    Items.Stack s = icon(r.result, r.count);
-                    if (s != null) s.drawIcon(x + SLOT / 2, y + SLOT / 2, SLOT * 0.62f);
-                    if (!can) GLUIRenderer.drawRect(x + 2, y + 2, SLOT - 4, SLOT - 4, 0.15f, 0.05f, 0.05f, 0.55f);
-                    if (r.grid == 3) GLUIRenderer.drawRect(x + SLOT - 8, y + 3, 5, 5, 0.95f, 0.8f, 0.3f, 1);
-                }
-                if (shown.isEmpty()) Mc.text(Lang.t("craft.empty"), px + 16, py + 70, Mc.TEXT_DARK);
-                Mc.text(Lang.t("craft.hint"), px + 16, py + ph - 14, Mc.TEXT_DARK);
-                if (hover >= 0) tooltip(shown.get(hover), mouse[0], mouse[1]);
-            } finally { GLUIRenderer.restore3DRendering(); }
-        }
+    // ---- Queue -------------------------------------------------------------------------
 
-        void tooltip(Recipe r, float mx, float my) {
-            List<String> lines = new ArrayList<>();
-            lines.add(label(r.result) + (r.count > 1 ? " x" + r.count : ""));
-            PlayerEntity p = NativeInventory.player();
-            Inventory inv = p == null ? null : p.inventory();
-            for (Map.Entry<String, Integer> e : r.ingredients.entrySet()) {
-                int have = inv == null ? 0 : count(inv, e.getKey());
-                lines.add((have >= e.getValue() ? "&a" : "&c") + e.getValue() + "x " + label(e.getKey()) + " &7(" + have + ")");
-            }
-            if (r.grid == 3 && grid < 3) lines.add(Lang.t("craft.needs_table"));
-            float tw = 0;
-            for (String l : lines) tw = Math.max(tw, GLUIRenderer.getTextWidth(l));
-            tw += 10;
-            float th = 8 + lines.size() * 20;
-            float x = Math.min(mx + 12, width - tw - 4), y = Math.max(4, my - th - 4);
-            GLUIRenderer.drawPanel(x, y, tw, th, 0.06f, 0.0f, 0.06f, 0.92f);
-            GLUIRenderer.drawBorder(x, y, tw, th, 1, 0.3f, 0.1f, 0.5f, 1);
-            for (int i = 0; i < lines.size(); i++) Mc.text(lines.get(i), x + 5, y + 21 + i * 20, i == 0 ? Mc.TEXT : Mc.TEXT_DIM);
-        }
+    /** One queued craft: {@code left} more times. */
+    public static final class QueueEntry {
+        public final Recipe recipe; public int left;
+        QueueEntry(Recipe recipe, int left) { this.recipe = recipe; this.left = left; }
+    }
 
-        boolean shift() {
-            long w = UIManager.get().getWindow();
-            return GLFW.glfwGetKey(w, GLFW.GLFW_KEY_LEFT_SHIFT) == GLFW.GLFW_PRESS || GLFW.glfwGetKey(w, GLFW.GLFW_KEY_RIGHT_SHIFT) == GLFW.GLFW_PRESS;
-        }
+    /** Time per crafted item, and the most entries waiting at once. */
+    static final long CRAFT_NS = 180_000_000L;
+    static final int MAX_QUEUE = 6;
+    private static final List<QueueEntry> QUEUE = new ArrayList<>();
+    private static long stepStart;
 
-        @Override public void onMouseClick(int mx, int my, int button) {
-            int i = hit(mx, my);
-            if (i < 0) return;
-            Recipe r = shown.get(i);
-            int can = craftable(r);
-            if (can <= 0) { BuiltinUI.sound().play("click"); return; }
-            int times = shift() ? can : button == 1 ? Math.min(can, 8) : 1;
-            NativeInventory.command("/mlcraft " + r.id + " " + times);
-            BuiltinUI.sound().play("click");
-            lastRefresh = 0;
-        }
+    public static synchronized List<QueueEntry> queue() { return new ArrayList<>(QUEUE); }
 
-        @Override public void onScroll(int mx, int my, double dy) {
-            scroll -= (int) Math.signum(dy);
-            refresh();
-        }
+    /** Adds {@code times} crafts of {@code r} (merged with the last entry when it is the same recipe). */
+    public static synchronized void enqueue(Recipe r, int times) {
+        if (r == null || times <= 0) return;
+        QueueEntry last = QUEUE.isEmpty() ? null : QUEUE.get(QUEUE.size() - 1);
+        if (last != null && last.recipe.id.equals(r.id)) { last.left += times; return; }
+        if (QUEUE.size() >= MAX_QUEUE) return;
+        if (QUEUE.isEmpty()) stepStart = System.nanoTime();
+        QUEUE.add(new QueueEntry(r, times));
+    }
 
-        @Override public void onKeyPress(int key) {
-            if (key == Keybinds.key("inventory") || key == Keybinds.key("craft") || key == GLFW.GLFW_KEY_ESCAPE) UIManager.get().closeTopGUI();
-        }
+    /** 0..1 progress of the item being crafted. */
+    public static synchronized float progress() {
+        if (QUEUE.isEmpty()) return 0f;
+        return Math.min(1f, (System.nanoTime() - stepStart) / (float) CRAFT_NS);
+    }
 
-        @Override public void onClose() {
-            if (engine.getCamera() != null && engine.getCamera().getInputHandler() != null && !UIManager.get().hasActiveGUIs()) engine.getCamera().getInputHandler().paused = false;
-        }
+    /** Main thread: one {@code /mlcraft <id> 1} per step; an entry whose ingredients ran out is dropped. */
+    static synchronized void tickQueue() {
+        if (QUEUE.isEmpty()) return;
+        long now = System.nanoTime();
+        if (now - stepStart < CRAFT_NS) return;
+        stepStart = now;
+        QueueEntry head = QUEUE.get(0);
+        if (craftable(head.recipe) <= 0) { QUEUE.remove(0); return; }
+        craft(head.recipe, 1);
+        if (--head.left <= 0) QUEUE.remove(0);
     }
 }

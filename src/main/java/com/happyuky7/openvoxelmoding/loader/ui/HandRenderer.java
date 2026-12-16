@@ -83,7 +83,7 @@ public final class HandRenderer {
         VoxelEngine e = VoxelEngine.getEngine();
         if (e == null || !e.isWorldActive()) return;
         Camera cam = e.getCamera();
-        if (cam == null || UIManager.get().hasActiveGUIs()) return;
+        if (cam == null) return;                // also behind the pause menu and inventories
         renderDrops(renderer, e, cam);
         if (e.getLocalPlayer() != null && e.getLocalPlayer().dead) return;
         if (cam.isThirdPerson()) renderThirdPerson(renderer, e, cam);
@@ -180,8 +180,50 @@ public final class HandRenderer {
         GL11.glPopMatrix();
     }
 
+    /** The native main-hand stack (also items ModLoader has no {@link Items.Item} for, e.g. other mods' items). */
+    private static net.openvoxel.engine.item.ItemStack nativeHeld() {
+        try {
+            net.openvoxel.engine.entity.PlayerEntity p = com.happyuky7.openvoxelmoding.loader.item.NativeInventory.player();
+            net.openvoxel.engine.item.ItemStack s = p == null ? null : p.mainHand();
+            return s == null || s.material() == null || s.count() <= 0 ? null : s;
+        } catch (Throwable error) { return null; }
+    }
+
+    private static java.lang.reflect.Method gameItemTexture;
+    private static boolean gameItemTextureFailed;
+
+    /** Texture of a native item: ModLoader's sprite, else the game's own item texture (as drops use it). */
+    static Texture itemTexture(net.openvoxel.engine.item.ItemStack s) {
+        Items.Stack view = com.happyuky7.openvoxelmoding.loader.item.NativeInventory.view(s);
+        if (view != null && view.item != null) return view.item.texture();
+        String path = s.material().texturePath();
+        if (path == null || gameItemTextureFailed) return null;
+        try {
+            if (gameItemTexture == null) {
+                gameItemTexture = net.openvoxel.client.net.ItemDrops.class.getDeclaredMethod("itemTexture", String.class);
+                gameItemTexture.setAccessible(true);
+            }
+            return (Texture) gameItemTexture.invoke(null, path);
+        } catch (Throwable error) { gameItemTextureFailed = true; System.err.println("[HappyHand] item texture: " + error); return null; }
+    }
+
+    /** Minecraft-like first-person pose of a held item: tx, ty, tz, rotY, rotZ, rotX, size (-Dml.item=...). */
+    private static final float[] ITEM_POSE = {0.50f, -0.42f, -0.80f, -62f, 18f, 0f, 0.50f};
+
+    private static float[] pose(String property, float[] fallback) {
+        String dbg = System.getProperty(property);
+        if (dbg == null) return fallback;
+        try {
+            String[] p = dbg.split(",");
+            float[] a = new float[p.length];
+            for (int i = 0; i < p.length; i++) a[i] = Float.parseFloat(p[i].trim());
+            return a.length == fallback.length ? a : fallback;
+        } catch (Exception ignored) { return fallback; }
+    }
+
     private static void renderFirstPerson(VoxelEngine e, Renderer renderer, Camera cam) {
         Items.Stack held = BuiltinUI.held();
+        net.openvoxel.engine.item.ItemStack nat = nativeHeld();
         float bright = brightness(e, renderer, cam);
         GlState state = new GlState();
         loadMatrices(cam, false);
@@ -196,14 +238,16 @@ public final class HandRenderer {
                 GL11.glRotatef(-f * 22f, 1, 0, 0);
                 GL11.glRotatef(f * 18f, 0, 0, 1);
             }
-            if (held != null && held.isBlock()) {
-                GL11.glTranslatef(0.60f, -0.56f, -0.92f);
+            BlockType heldBlock = held != null && held.isBlock() ? held.block : nat != null ? nat.material().block() : null;
+            Texture heldTex = heldBlock == null && nat != null ? itemTexture(nat) : null;
+            if (heldBlock != null) {
+                GL11.glTranslatef(0.56f, -0.52f, -0.90f);
                 GL11.glRotatef(10f, 1, 0, 0);
                 GL11.glRotatef(45f, 0, 1, 0);
-                GL11.glScalef(0.42f, 0.42f, 0.42f);
+                GL11.glScalef(0.36f, 0.36f, 0.36f);
                 GL11.glTranslatef(-0.5f, -0.5f, -0.5f);
-                drawBlock(held.block, BlockState.make(held.block.getId()), bright);
-            } else if (held != null) {
+                drawBlock(heldBlock, BlockState.make(heldBlock.getId()), bright);
+            } else if (heldTex != null) {
                 float eat = Survival.eating;
                 if (eat > 0f) {
                     // bring the food to the mouth with a nibble jitter
@@ -213,10 +257,12 @@ public final class HandRenderer {
                     GL11.glRotatef(-35f * f, 0, 1, 0);
                     GL11.glRotatef(20f * f, 1, 0, 0);
                 }
-                GL11.glTranslatef(0.62f, -0.48f, -0.95f);
-                GL11.glRotatef(-25f, 0, 1, 0);
-                GL11.glRotatef(-12f, 0, 0, 1);
-                drawItem(held.item, 0.62f, bright);
+                float[] a = pose("ml.item", ITEM_POSE);
+                GL11.glTranslatef(a[0], a[1], a[2]);
+                GL11.glRotatef(a[3], 0, 1, 0);
+                GL11.glRotatef(a[4], 0, 0, 1);
+                GL11.glRotatef(a[5], 1, 0, 0);
+                drawItem(heldTex, a[6], bright);
             } else drawArm(bright);
         } finally { state.restore(); popMatrices(); }
     }
@@ -244,7 +290,10 @@ public final class HandRenderer {
             GL11.glRotatef(bodyYaw, 0, 1, 0);
             boolean crouch = GameMode.sneaking(e);
             Capes.render(walkAmount, walkPhase, GameMode.flying, crouch, bright);
-            if (held != null) {
+            net.openvoxel.engine.item.ItemStack nat = nativeHeld();
+            BlockType heldBlock = held != null && held.isBlock() ? held.block : nat != null ? nat.material().block() : null;
+            Texture heldTex = heldBlock == null && nat != null ? itemTexture(nat) : null;
+            if (heldBlock != null || heldTex != null) {
                 float swing = (float) Math.sin(walkPhase) * 0.8f * walkAmount;
                 float angle = -swing;
                 float s = swingProgress();
@@ -252,15 +301,15 @@ public final class HandRenderer {
                 GL11.glTranslatef(0.375f, 1.4375f, 0f);         // right arm pivot
                 GL11.glRotatef((float) Math.toDegrees(angle), 1, 0, 0);
                 GL11.glTranslatef(0f, -0.62f, -0.1f);           // hand
-                if (held.isBlock()) {
+                if (heldBlock != null) {
                     GL11.glScalef(0.32f, 0.32f, 0.32f);
                     GL11.glTranslatef(-0.5f, -0.5f, -0.5f);
-                    drawBlock(held.block, BlockState.make(held.block.getId()), bright);
+                    drawBlock(heldBlock, BlockState.make(heldBlock.getId()), bright);
                 } else {
                     GL11.glRotatef(-90f, 1, 0, 0);
                     GL11.glRotatef(90f, 0, 1, 0);
                     GL11.glTranslatef(-0.2f, -0.1f, 0f);
-                    drawItem(held.item, 0.5f, bright);
+                    drawItem(heldTex, 0.5f, bright);
                 }
             }
         } finally { state.restore(); popMatrices(); }
@@ -294,7 +343,7 @@ public final class HandRenderer {
             if (tex == null) tex = type.getTextureForFace(0, state);
             if (tex == null) continue;
             float shade = (qi < FACE_SHADE.length ? FACE_SHADE[qi] : 0.72f) * bright;
-            tex.bind();
+            GfxSync.bind(tex);
             GL11.glColor4f(shade, shade, shade, 1f);
             GL11.glBegin(GL11.GL_TRIANGLES);
             for (int v = 0; v < 6; v++) {
@@ -306,23 +355,36 @@ public final class HandRenderer {
         }
     }
 
-    /** Flat sprite quad (size x size) centred at the origin, facing +z. */
+    /** Item sprite (size x size) centred at the origin, facing +z, with Minecraft-like thickness. */
     public static void drawItem(Items.Item item, float size, float bright) {
         Texture tex = item.texture();
-        if (tex == null) return;
-        tex.bind();
-        GL11.glColor4f(bright, bright, bright, 1f);
-        float h = size / 2f;
+        if (tex != null) drawItem(tex, size, bright);
+    }
+
+    /** Layers of the sprite stacked through 1/16 of its size: with the alpha test only the opaque texels draw,
+     *  so the item looks extruded (solid edges) instead of a flat card. */
+    public static void drawItem(Texture tex, float size, float bright) {
+        GfxSync.bind(tex);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
+        float h = size / 2f, depth = size / 16f;
+        int layers = 10;
         GL11.glBegin(GL11.GL_QUADS);
-        GL11.glTexCoord2f(0, 1); GL11.glVertex3f(-h, h, 0);
-        GL11.glTexCoord2f(1, 1); GL11.glVertex3f(h, h, 0);
-        GL11.glTexCoord2f(1, 0); GL11.glVertex3f(h, -h, 0);
-        GL11.glTexCoord2f(0, 0); GL11.glVertex3f(-h, -h, 0);
+        for (int l = 0; l <= layers; l++) {
+            float z = depth / 2f - depth * l / layers;
+            boolean face = l == 0 || l == layers;
+            float c = bright * (face ? (l == 0 ? 1f : 0.75f) : 0.62f);
+            GL11.glColor4f(c, c, c, 1f);
+            GL11.glTexCoord2f(0, 1); GL11.glVertex3f(-h, h, z);
+            GL11.glTexCoord2f(1, 1); GL11.glVertex3f(h, h, z);
+            GL11.glTexCoord2f(1, 0); GL11.glVertex3f(h, -h, z);
+            GL11.glTexCoord2f(0, 0); GL11.glVertex3f(-h, -h, z);
+        }
         GL11.glEnd();
     }
 
     /** tx, ty, tz, rotZ, rotX, rotY, scale of the first-person arm. */
-    private static final float[] ARM = {0.40f, -0.30f, -0.70f, -135f, -25f, 0f, 0.7f};
+    private static final float[] ARM = {0.46f, -0.40f, -0.62f, -140f, -20f, -8f, 0.55f};
 
     private static void drawArm(float bright) {
         Texture skin = Skins.handTexture();
@@ -331,16 +393,14 @@ public final class HandRenderer {
         float texW = Skins.handTexWidth(), scale = texW / 64f;
         float half = slim ? 1.5f : 2f;
         // Minecraft pose: the hand sits at the lower right, the arm leaves the view down, right and away.
-        float[] a = ARM;
-        String dbg = System.getProperty("ml.arm");
-        if (dbg != null) try { String[] p = dbg.split(","); a = new float[p.length]; for (int i = 0; i < p.length; i++) a[i] = Float.parseFloat(p[i].trim()); } catch (Exception ignored) { a = ARM; }
+        float[] a = pose("ml.arm", ARM);
         GL11.glTranslatef(a[0], a[1], a[2]);
         GL11.glRotatef(a[3], 0, 0, 1);
         GL11.glRotatef(a[4], 1, 0, 0);
         GL11.glRotatef(a[5], 0, 1, 0);
         GL11.glScalef(a[6], a[6], a[6]);
         GL11.glTranslatef(0f, 0.75f, 0f);        // pivot at the hand (box spans y -12..0, shoulder at 0)
-        skin.bind();
+        GfxSync.bind(skin);
         drawBox(-half, -12, -2, half, 0, 2, 40 * scale, 16 * scale, 0f, scale, texW, texW, bright);
         drawBox(-half, -12, -2, half, 0, 2, 40 * scale, 32 * scale, 0.25f, scale, texW, texW, bright);
     }

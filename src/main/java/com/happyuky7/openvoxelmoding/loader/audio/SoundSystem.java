@@ -23,6 +23,10 @@ import java.util.concurrent.Executors;
  * Sound effects. Each event name ({@code step, break, place, pickup, eat, hurt, click, pop})
  * plays {@code client/instance/sounds/<name>.wav} (or {@code <name>1.wav}, {@code <name>2.wav}...
  * chosen at random) when present, otherwise a synthesized fallback. WAV only (Java Sound).
+ *
+ * <p>Since 0.0.9-Debug the game has its own {@code SoundEngine}: block break/place/step sounds (per
+ * material) and the UI click are the game's. ModLoader then only plays them itself when a sound pack in
+ * {@code instance/sounds} overrides them; {@code click} goes to the game's {@code ui.click}.
  */
 public final class SoundSystem {
     private final ExecutorService audio = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "ModLoader-Audio"); t.setDaemon(true); return t; });
@@ -34,8 +38,17 @@ public final class SoundSystem {
 
     static Path dir() { return Agent.instanceDir().resolve("sounds"); }
 
+    /** True when the game's own SoundEngine is running (0.0.9-Debug and later). */
+    static boolean nativeSounds() {
+        try { return net.openvoxel.engine.audio.SoundEngine.available(); } catch (Throwable error) { return false; }
+    }
+
+    /** Events the game already plays itself (RemoteWorld: break/place, Renderer: steps). */
+    private static boolean nativeEvent(String name) { return name.equals("break") || name.equals("place") || name.equals("step"); }
+
     public void install(VoxelEngine e) {
         e.getEventManager().register(ClickEvent.class, x -> {
+            if (nativeSounds()) return;                  // the game plays block and pick sounds itself
             if (x.type == ClickEvent.ClickType.MIDDLE) play("click");
             else if (x.type == ClickEvent.ClickType.RIGHT && !Settings.isCreative()) return; // placement sound comes from the edit hook
             else if (x.type == ClickEvent.ClickType.RIGHT) play("place");
@@ -45,6 +58,7 @@ public final class SoundSystem {
 
     public void tick(VoxelEngine e) {
         if (!Settings.sounds || !e.isWorldActive() || e.getCamera() == null) return;
+        if (!packs.containsKey("step") && scanned && nativeSounds()) return;     // native footsteps
         Vector3d p = e.getCamera().getPosition();
         long n = System.nanoTime();
         boolean grounded = e.getPhysics() != null && e.getPhysics().isOnGround() && !GameMode.flying;
@@ -77,6 +91,10 @@ public final class SoundSystem {
         if (!scanned) rescan();
         byte[][] variants = packs.get(name);
         if (variants != null && variants.length > 0) { playWav(variants[random.nextInt(variants.length)], Settings.volume); return; }
+        if (nativeSounds()) {
+            if (nativeEvent(name)) return;
+            if (name.equals("click")) { try { net.openvoxel.engine.audio.SoundEngine.playGlobal("ui.click", Settings.volume); return; } catch (Throwable ignored) { } }
+        }
         switch (name) {
             case "step": play(58 + random.nextInt(40), .05); break;
             case "break": noise(0.12, 0.9f, 240); break;

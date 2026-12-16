@@ -19,7 +19,7 @@ jobs:
       - name: Fetch game JAR
         run: |
           mkdir -p game
-          curl -sSL -o game/openvoxel.jar https://open-voxel.net/jars/openvoxel-0.0.8-Debug.jar
+          curl -sSL -o game/openvoxel.jar https://open-voxel.net/jars/openvoxel-0.0.9-Debug.jar
       - name: Build
         run: ./gradlew --no-daemon jar
         env:

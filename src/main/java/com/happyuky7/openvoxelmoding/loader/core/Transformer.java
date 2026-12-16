@@ -37,6 +37,7 @@ final class Transformer implements ClassFileTransformer {
         wrap("net/openvoxel/engine/rendering/Texture", "decode", "()V", "textureDecode");
         wrap("net/openvoxel/engine/ui/DebugOverlay", "render", "(Lnet/openvoxel/engine/VoxelEngine;)V", "debugRender");
         wrap("net/openvoxel/engine/ui/StatusHud", "render", "(Lnet/openvoxel/engine/VoxelEngine;)V", "statusRender");
+        wrap("net/openvoxel/engine/ui/StatusHud", "renderHearts", "(Lnet/openvoxel/engine/entity/PlayerEntity;II)V", "statusHearts");
         wrap("net/openvoxel/engine/VoxelEngine", "sendChat", "(Ljava/lang/String;)V", "sendChat");
         wrap("net/openvoxel/engine/VoxelEngine", "applyEdit", "(IIILnet/openvoxel/engine/world/AbstractBlock;)V", "applyEdit");
         wrap("net/openvoxel/engine/events/GameEventManager", "fire", "(Lnet/openvoxel/engine/events/GameEvent;)V", "fireEvent");

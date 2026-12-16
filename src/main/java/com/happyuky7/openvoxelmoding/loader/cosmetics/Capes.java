@@ -53,7 +53,7 @@ public final class Capes {
         if (!Settings.cape && !Settings.elytra) return;
         Texture tex = texture();
         if (tex == null) return;
-        tex.bind();
+        com.happyuky7.openvoxelmoding.loader.ui.GfxSync.bind(tex);
         GL11.glPushMatrix();
         GL11.glTranslatef(0f, 1.5f, 0.125f);            // top of the torso, back side (+z)
         if (crouching) GL11.glRotatef(-25f, 1, 0, 0);

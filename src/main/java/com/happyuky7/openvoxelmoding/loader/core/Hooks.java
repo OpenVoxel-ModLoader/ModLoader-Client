@@ -161,11 +161,13 @@ public final class Hooks {
     }
 
     public static void renderWorld(Object renderer, InputHandler input) {
+        com.happyuky7.openvoxelmoding.loader.ui.GfxSync.resync();
         try { Lighting.beforeRender((Renderer) renderer); } catch (Throwable error) { Lighting.reportOnce(error); }
         try { orig("net.openvoxel.engine.rendering.Renderer", "render", false, void.class, InputHandler.class).invoke(renderer, input); }
         catch (Throwable t) { throw rethrow(t); }
         try { HandRenderer.render((Renderer) renderer); }
         catch (Throwable error) { HandRenderer.reportOnce(error); }
+        finally { com.happyuky7.openvoxelmoding.loader.ui.GfxSync.resync(); }
     }
 
     /** After the engine compiles its chunk shader, swap in the ModLoader one (fog, tone curve). */
@@ -199,12 +201,33 @@ public final class Hooks {
             }
         } catch (Throwable error) { System.err.println("[ModLoader] texture override failed: " + error); }
         try { orig("net.openvoxel.engine.rendering.Texture", "decode", false, void.class).invoke(texture); }
-        catch (Throwable t) { throw rethrow(t); }
+        catch (Throwable t) {
+            // A missing file (0.0.9 ships textures/items/potion.png in its item registry but not in the jar)
+            // must not crash the frame that first draws it: decode a placeholder instead, logged once.
+            // Only item icons: other callers (skins, blocks) catch the failure and pick their own fallback.
+            String path = "?";
+            try {
+                if (textureFilepath == null) { textureFilepath = Texture.class.getDeclaredField("filepath"); textureFilepath.setAccessible(true); }
+                path = String.valueOf(textureFilepath.get(texture));
+            } catch (Throwable ignored) { }
+            byte[] placeholder = path.contains("items/") ? com.happyuky7.openvoxelmoding.loader.item.ItemIcons.placeholderPng() : null;
+            if (placeholder == null) throw rethrow(t);
+            com.happyuky7.openvoxelmoding.loader.item.ItemIcons.missing(path, "texture failed to load, using a placeholder: " + t.getMessage());
+            try { handle("net.openvoxel.engine.rendering.Texture", "decodeFromBytes", false, void.class, byte[].class).invoke(texture, placeholder); }
+            catch (Throwable again) { throw rethrow(t); }
+        }
     }
 
     public static void debugRender(VoxelEngine engine) {
         try { DebugScreen.render(engine); }
         catch (Throwable error) { DebugScreen.reportOnce(error); }
+    }
+
+    /** The game's hearts: hidden in creative (health means nothing there), drawn in survival. Follows /gamemode live. */
+    public static void statusHearts(net.openvoxel.engine.entity.PlayerEntity player, int width, int height) {
+        if (Settings.isCreative()) return;
+        try { orig("net.openvoxel.engine.ui.StatusHud", "renderHearts", true, void.class, net.openvoxel.engine.entity.PlayerEntity.class, int.class, int.class).invoke(player, width, height); }
+        catch (Throwable t) { throw rethrow(t); }
     }
 
     /** The game's HUD (hotbar, hearts, held item name) plus ModLoader's hunger and armor in survival. */

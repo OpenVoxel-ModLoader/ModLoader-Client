@@ -3,17 +3,17 @@ plugins {
 }
 
 group = "com.happyuky7.openvoxelmoding"
-val loaderVersion = "1.2.1"
-val gameVersion = "0.0.8"
+val loaderVersion = "1.3.0"
+val gameVersion = "0.0.9"
 version = loaderVersion
 
 // Compile-only dependency on the game JAR. Set OPENVOXEL_GAME_JAR or place the game next to
 // this repo (../../Game/versions/...) or inside the launcher folder (../../../Game/...).
 val gameJar: File = (System.getenv("OPENVOXEL_GAME_JAR")?.let { file(it) }
-    ?: listOf("../../../Game/versions/0.0.8-Debug/openvoxel-0.0.8-Debug.jar", "../../../Game/versions/0.0.8-SNAPSHOT/openvoxel-0.0.8-SNAPSHOT.jar",
-              "../../Game/versions/0.0.8-Debug/openvoxel-0.0.8-Debug.jar", "../Game/versions/0.0.8-Debug/openvoxel-0.0.8-Debug.jar", "game/openvoxel.jar")
+    ?: listOf("../../../Game/versions/0.0.9-Debug/openvoxel-0.0.9-Debug.jar", "../../../Game/versions/0.0.9-SNAPSHOT/openvoxel-0.0.9-SNAPSHOT.jar",
+              "../../Game/versions/0.0.9-Debug/openvoxel-0.0.9-Debug.jar", "../Game/versions/0.0.9-Debug/openvoxel-0.0.9-Debug.jar", "game/openvoxel.jar")
         .map { projectDir.resolve(it) }.firstOrNull { it.exists() })
-    ?: error("Game JAR not found. Set OPENVOXEL_GAME_JAR=<path to openvoxel-0.0.8-Debug.jar> (download it once with the official launcher).")
+    ?: error("Game JAR not found. Set OPENVOXEL_GAME_JAR=<path to openvoxel-0.0.9-Debug.jar> (download it once with the official launcher).")
 
 repositories {
     mavenCentral()

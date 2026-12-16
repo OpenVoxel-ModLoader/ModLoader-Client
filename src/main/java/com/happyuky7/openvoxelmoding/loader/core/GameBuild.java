@@ -17,7 +17,7 @@ public final class GameBuild {
     private GameBuild() {}
 
     /** The build ModLoader targets. */
-    public static final String TARGET = "0.0.8-Debug";
+    public static final String TARGET = "0.0.9-Debug";
     private static String id;
 
     /** Game version, e.g. {@code 0.0.8-Debug}: the jar's own version, else {@code versions/<id>/} in the class path. */
