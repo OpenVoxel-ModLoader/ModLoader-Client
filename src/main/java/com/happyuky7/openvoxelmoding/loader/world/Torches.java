@@ -7,7 +7,6 @@ import com.happyuky7.openvoxelmoding.loader.item.Items;
 import com.happyuky7.openvoxelmoding.loader.ui.BuiltinUI;
 
 import net.openvoxel.engine.VoxelEngine;
-import net.openvoxel.engine.physics.PhysicsEngine;
 import net.openvoxel.engine.world.AbstractBlock;
 import net.openvoxel.engine.world.World;
 import net.openvoxel.engine.world.block.BlockPlacement;
@@ -106,8 +105,8 @@ public final class Torches {
             }
             out[i] = n;
         }
-        PhysicsEngine.AABB bounds = new PhysicsEngine.AABB(clamp(minX), clamp(minY), clamp(minZ), clamp(maxX), clamp(maxY), clamp(maxZ));
-        List<PhysicsEngine.AABB> boxes = new ArrayList<>();
+        net.openvoxel.engine.physics.AABB bounds = new net.openvoxel.engine.physics.AABB(clamp(minX), clamp(minY), clamp(minZ), clamp(maxX), clamp(maxY), clamp(maxZ));
+        List<net.openvoxel.engine.physics.AABB> boxes = new ArrayList<>();
         boxes.add(bounds);
         m = new BlockModel(out, boxes, base.textures, base.noCull, bounds);
         WALL[facing & 3] = m;

@@ -46,7 +46,7 @@ public final class Mining {
         h(BlockType.COAL_ORE, 3f, 1, true); h(BlockType.COPPER_ORE, 3f, 1, true); h(BlockType.IRON_ORE, 3f, 1, true);
         h(BlockType.GOLD_ORE, 3f, 1, true); h(BlockType.REDSTONE_ORE, 3f, 1, true); h(BlockType.LAPIS_ORE, 3f, 1, true);
         h(BlockType.DIAMOND_ORE, 3f, 1, true); h(BlockType.EMERALD_ORE, 3f, 1, true);
-        h(BlockType.OAK_LOG, 2f, 3, false); h(BlockType.PUMPKIN, 1f, 3, false); h(BlockType.DOOR, 3f, 3, false); h(BlockType.DOOR_UPPER, 3f, 3, false);
+        h(BlockType.OAK_LOG, 2f, 3, false); h(BlockType.PUMPKIN, 1f, 3, false); h(BlockType.DOOR, 3f, 3, false);
         h(BlockType.OAK_LEAVES, 0.2f, 0, false); h(BlockType.GLASS, 0.3f, 0, false);
         h(BlockType.TORCH, 0f, 0, false); h(BlockType.FLOWER, 0f, 0, false); h(BlockType.TALLGRASS, 0f, 0, false);
         h(BlockType.BEDROCK, -1f, 1, true);
@@ -84,7 +84,6 @@ public final class Mining {
             case GRASS: case SNOWY_GRASS: return Items.Stack.of(BlockType.DIRT);
             case OAK_LEAVES: return Math.random() < 0.08 ? Items.Stack.of(Items.byId("apple")) : null;
             case GLASS: case TALLGRASS: case BEDROCK: return null;
-            case DOOR_UPPER: return Items.Stack.of(BlockType.DOOR);
             case COAL_ORE: return Items.Stack.of(Items.byId("coal"));
             case COPPER_ORE: return Items.Stack.of(Items.byId("copper_ingot"));
             case IRON_ORE: return Items.Stack.of(Items.byId("iron_ingot"));
